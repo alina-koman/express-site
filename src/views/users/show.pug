@@ -4,8 +4,9 @@ html(lang="uk")
         meta(charset="UTF-8")
         meta(name="viewport", content="width=device-width, initial-scale=1.0")
         title Профіль: #{user.name} | Express MVC
+        link(rel="icon", href="/favicon.ico")
         link(rel="stylesheet", href="/css/styles.css")
-    body
+    body(class=theme)
         .container
             header
                 div
@@ -15,6 +16,10 @@ html(lang="uk")
                     a(href="/") Головна
                     a(href="/users") Користувачі
                     a(href="/articles") Статті
+                    if theme === 'dark'
+                        a.theme-switch(href="/theme?theme=light") Світла тема
+                    else
+                        a.theme-switch(href="/theme?theme=dark") Темна тема
 
             .detail-box
                 .detail-row

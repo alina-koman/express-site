@@ -133,3 +133,74 @@ nav a:hover {
     color: #4b5563;
     margin-right: 0.5rem;
 }
+
+/* Перемикач теми */
+.theme-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-left: 1rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 6px;
+    border: 1px solid #d1d5db;
+    background-color: #f3f4f6;
+    color: #1f2937;
+    font-size: 0.85rem;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.theme-switch:hover {
+    background-color: #e5e7eb;
+    text-decoration: none;
+}
+
+/* Темна тема (активується класом dark на body із cookie) */
+body.dark {
+    background-color: #111827;
+    color: #f3f4f6;
+}
+
+body.dark .container {
+    background-color: #1f2937;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+body.dark header {
+    border-bottom-color: #374151;
+}
+
+body.dark h1,
+body.dark .card-title {
+    color: #f9fafb;
+}
+
+body.dark .card-meta,
+body.dark .detail-label {
+    color: #9ca3af;
+}
+
+body.dark .card,
+body.dark .detail-box {
+    background-color: #111827;
+    border-color: #374151;
+}
+
+body.dark .card:hover {
+    border-color: #60a5fa;
+}
+
+body.dark nav a {
+    color: #60a5fa;
+}
+
+body.dark .theme-switch {
+    background-color: #374151;
+    border-color: #4b5563;
+    color: #f9fafb;
+}
+
+body.dark .theme-switch:hover {
+    background-color: #4b5563;
+}

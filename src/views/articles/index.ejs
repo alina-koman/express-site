@@ -4,9 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Список статей | Express MVC</title>
+    <link rel="icon" href="/favicon.ico">
     <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body>
+<body class="<%= theme %>">
 <div class="container">
     <header>
         <div>
@@ -17,6 +18,11 @@
             <a href="/">Головна</a>
             <a href="/users">Користувачі</a>
             <a href="/articles">Статті</a>
+            <% if (theme === 'dark') { %>
+                <a class="theme-switch" href="/theme?theme=light">Світла тема</a>
+            <% } else { %>
+                <a class="theme-switch" href="/theme?theme=dark">Темна тема</a>
+            <% } %>
         </nav>
     </header>
 

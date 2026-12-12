@@ -1,0 +1,28 @@
+doctype html
+html(lang="uk")
+    head
+        meta(charset="UTF-8")
+        meta(name="viewport", content="width=device-width, initial-scale=1.0")
+        title Список користувачів | Express MVC
+        link(rel="stylesheet", href="/css/styles.css")
+    body
+        .container
+            header
+                div
+                    h1 Користувачі
+                    span.badge Шаблонізатор: PUG
+                nav
+                    a(href="/") Головна
+                    a(href="/users") Користувачі
+                    a(href="/articles") Статті
+
+            if users && users.length > 0
+                ul.list
+                    each user in users
+                        li.card
+                            div
+                                .card-title= user.name
+                                .card-meta ID: #{user.id}
+                            a.btn(href=`/users/${user.id}`) Детальніше
+            else
+                p Список користувачів порожній.

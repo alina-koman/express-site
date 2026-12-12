@@ -11,12 +11,10 @@ import { validationMiddleware } from '../middlewares/validation.middleware.mjs';
 
 const router = new Router()
 
-router.use(basicAuth)
-
 router.get('/', getUsers)
-router.post('/', validationMiddleware, createUser)
+router.post('/', basicAuth, validationMiddleware, createUser)
 router.get('/:userId', getUserById)
-router.put('/:userId', validationMiddleware, updateUser)
-router.delete('/:userId', deleteUser)
+router.put('/:userId', basicAuth, validationMiddleware, updateUser)
+router.delete('/:userId', basicAuth, deleteUser)
 
 export default router

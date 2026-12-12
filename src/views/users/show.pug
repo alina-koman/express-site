@@ -1,0 +1,27 @@
+doctype html
+html(lang="uk")
+    head
+        meta(charset="UTF-8")
+        meta(name="viewport", content="width=device-width, initial-scale=1.0")
+        title Профіль: #{user.name} | Express MVC
+        link(rel="stylesheet", href="/css/styles.css")
+    body
+        .container
+            header
+                div
+                    h1 Деталі користувача
+                    span.badge Шаблонізатор: PUG
+                nav
+                    a(href="/") Головна
+                    a(href="/users") Користувачі
+                    a(href="/articles") Статті
+
+            .detail-box
+                .detail-row
+                    span.detail-label ID користувача:
+                    span= user.id
+                .detail-row
+                    span.detail-label Ім'я:
+                    span= user.name
+
+            a.btn.btn-secondary(href="/users") ← Назад до списку користувачів

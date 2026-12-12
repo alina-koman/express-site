@@ -5,7 +5,7 @@ export const getUsers = ('/', (req, res) => {
         id,
         ...data,
     }))
-    res.status(200).json(result)
+    res.status(200).render('users/index.pug', {users: result})
 })
 
 export const createUser =(req, res) => {
@@ -25,7 +25,7 @@ export const getUserById = (req, res) => {
     }
 
     const user = users.get(userId)
-    res.status(200).send(`User ${userId}: ${user.name}`)
+    res.status(200).render('users/show.pug', { user })
 }
 
 export const updateUser = (req, res) => {

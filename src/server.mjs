@@ -2,6 +2,7 @@
 // Імпортуємо необхідні модулі
 import express from 'express'
 import session from 'express-session'
+import cookieParser from 'cookie-parser'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import router from './routes/index.mjs'
@@ -20,6 +21,14 @@ app.set('view engine', 'pug')
 app.use(express.static(path.join(__dirname, '../public')))
 
 app.use(express.json())
+app.use(express.urlencoded({ extended: true }))
+app.use(cookieParser())
+
+app.use((req, res, next) => {
+    res.locals.theme = req.cookies.theme === 'dark' ? 'dark' : 'light'
+    next()
+})
+
 app.use(
     session({
         secret: process.env.SECRET || 'super-secret-key-change-in-prod',

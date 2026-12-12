@@ -6,7 +6,7 @@ export const getArticles = ('/', (req, res) => {
         id,
         ...data,
     }))
-    res.status(200).json(result)
+    res.status(200).render('articles/index.ejs', {articles: result})
 })
 
 export const createArticle = (req, res) => {
@@ -26,7 +26,7 @@ export const getArticleById = (req, res) => {
         return res.status(404).send('Not Found')
     }
     const article = articles.get(articleId)
-    res.status(200).send(`User ${articleId}: ${article.name}`)
+    res.status(200).render('articles/show.ejs', { article })
 }
 
 export const updateArticle = (req, res) => {

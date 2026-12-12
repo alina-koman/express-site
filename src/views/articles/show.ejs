@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= article.title %> | Express MVC</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<div class="container">
+    <header>
+        <div>
+            <h1>Деталі статті</h1>
+            <span class="badge" style="background-color: #dcfce7; color: #166534;">Шаблонізатор: EJS</span>
+        </div>
+        <nav>
+            <a href="/">Головна</a>
+            <a href="/users">Користувачі</a>
+            <a href="/articles">Статті</a>
+        </nav>
+    </header>
+
+    <div class="detail-box">
+        <div class="detail-row">
+            <span class="detail-label">ID статті:</span>
+            <span><%= article.id %></span>
+        </div>
+        <div class="detail-row">
+            <span class="detail-label">Заголовок:</span>
+            <span><%= article.title %></span>
+        </div>
+        <% if (article.content) { %>
+            <div class="detail-row">
+                <span class="detail-label">Зміст:</span>
+                <span><%= article.content %></span>
+            </div>
+        <% } %>
+    </div>
+
+    <a class="btn btn-secondary" href="/articles">← Назад до списку статей</a>
+</div>
+</body>
+</html>

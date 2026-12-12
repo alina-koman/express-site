@@ -1,19 +1,18 @@
-# Express RESTful API Server (MVC + Middleware)
+# Express MVC Web Server (PUG, EJS & Middleware)
 
-Модульний RESTful вебсервер на базі **Node.js** та **Express.js** із підтримкою ES-модулів (`.mjs`), побудований за архітектурним патерном **MVC** (Models, Controllers, Routes, Middlewares). Проєкт демонструє інтеграцію проміжних обробників (middleware) для управління сесіями, логування запитів, аутентифікації, валідації вхідних даних, розмежування прав доступу та централізованої обробки помилок.
+Модульний вебсервер на базі **Node.js** та **Express.js** із підтримкою ES-модулів (`.mjs`), побудований за архітектурним патерном **MVC** (Models, Views, Controllers, Routes, Middlewares). Проєкт поєднує рендеринг HTML-сторінок за допомогою шаблонізаторів **PUG** (для розділу користувачів) та **EJS** (для розділу статей), роздачу статичних CSS-стилів, а також систему проміжних обробників для сесій, логування, аутентифікації, валідації та розмежування прав доступу.
 
 ---
 
 ## Основні можливості
 
-- **Архітектура MVC:** чітке розділення відповідальності між шарами даних, маршрутизації, бізнес-логіки та проміжних обробників.
+- **Повноцінна архітектура MVC:** чітке розділення відповідальності між даними (`models`), представленнями (`views`), бізнес-логікою (`controllers`), маршрутизацією (`routes`) та проміжними обробниками (`middlewares`).
+- **Мульти-шаблонізація (PUG + EJS):**
+    - сторінки `/users` та `/users/:userId` рендеряться рушієм **PUG**;
+    - сторінки `/articles` та `/articles/:articleId` рендеряться рушієм **EJS**.
+- **Статичні ресурси:** роздача CSS-стилів із директорії `public/css/styles.css` через `express.static`.
 - **Управління сесіями:** використання `express-session` із захищеними `httpOnly` cookie.
-- **Багаторівневий захист маршрутів:**
-    - логування запитів на кореневому маршруті `/`;
-    - аутентифікація через заголовок `Authorization` для ресурсу `/users` та `/users/:userId`;
-    - перевірка прав доступу для модифікації ресурсу `/articles` та `/articles/:articleId`;
-    - валідація тіла запиту (`name` та `title`) перед виконанням операцій створення й оновлення.
-- **Текстовий формат відповідей:** усі маршрути та обробники помилок повертають стандартизовані текстові відповіді з відповідними HTTP-статусами.
+- **Захист та валідація:** аутентифікація через заголовок `Authorization` для модифікації користувачів, перевірка ролей (`admin` / `editor`) для модифікації статей та валідація тіла запиту.
 - **Глобальна обробка помилок:** перехоплення неіснуючих маршрутів (`404 Not Found`) та внутрішніх збоїв сервера (`500 Internal Server Error`).
 
 ---
@@ -22,6 +21,7 @@
 
 - **Runtime:** Node.js (ES Modules)
 - **Framework:** Express.js (`^4.21.2`)
+- **Template Engines:** `pug`, `ejs`
 - **Session Management:** `express-session` (`^1.18.1`)
 - **Сховище даних:** In-memory `Map` (інкапсульовано у шарі моделей)
 
@@ -31,14 +31,24 @@
 
 ```text
 express-site/
+├── public/
+│   └── css/
+│       └── styles.css                 # Загальні CSS-стилі для PUG та EJS сторінок
 ├── src/
 │   ├── models/                        # M — Шар даних (сховища Map)
 │   │   ├── user.model.mjs             # Колекція користувачів
 │   │   └── article.model.mjs          # Колекція статей
-│   ├── controllers/                   # C — Бізнес-логіка обробки HTTP-запитів
+│   ├── views/                         # V — Шар представлень (HTML-шаблони)
+│   │   ├── users/
+│   │   │   ├── index.pug              # Шаблон списку користувачів (/users)
+│   │   │   └── show.pug               # Шаблон деталей користувача (/users/:userId)
+│   │   └── articles/
+│   │       ├── index.ejs              # Шаблон списку статей (/articles)
+│   │       └── show.ejs               # Шаблон деталей статті (/articles/:articleId)
+│   ├── controllers/                   # C — Бізнес-логіка обробки запитів і рендерингу
 │   │   ├── root.controller.mjs        # Обробник кореневого маршруту
-│   │   ├── user.controller.mjs        # CRUD-логіка для /users
-│   │   └── article.controller.mjs     # CRUD-логіка для /articles
+│   │   ├── user.controller.mjs        # Рендеринг PUG та CRUD для /users
+│   │   └── article.controller.mjs     # Рендеринг EJS та CRUD для /articles
 │   ├── middlewares/                   # Проміжні обробники (Middleware)
 │   │   ├── logger.middleware.mjs      # Логування вхідних запитів
 │   │   ├── auth.middleware.mjs        # Аутентифікація користувачів
@@ -49,7 +59,7 @@ express-site/
 │   │   ├── index.mjs                  # Головний роутер додатку
 │   │   ├── user.routes.mjs            # Маршрути /users та /users/:userId
 │   │   └── article.routes.mjs         # Маршрути /articles та /articles/:articleId
-│   └── server.mjs                     # Точка входу, ініціалізація Express та сесій
+│   └── server.mjs                     # Точка входу, налаштування Express, views, static та сесій
 ├── .gitignore
 ├── package.json
 └── README.md
@@ -62,7 +72,7 @@ express-site/
 ### Передумови
 
 - Встановлений **Node.js** версії 18.x або новішої.
-- Менеджер пакетів **npm** або **Yarn**.
+- Менеджер пакетів **npm**.
 
 ### Покрокова інструкція
 
@@ -73,7 +83,7 @@ express-site/
    cd express-site
    ```
 
-2. Встановіть залежності:
+2. Встановіть залежності (включно з `pug` та `ejs`):
 
    ```bash
    npm install
@@ -101,9 +111,10 @@ express-site/
 
 | Мідлвар | Файл | Область дії | Призначення |
 |---|---|---|---|
+| `express.static` | `src/server.mjs` | Глобально (`/css/...`) | Роздає статичні CSS-файли з директорії `public/`. |
 | `session` | `src/server.mjs` | Глобально (`app.use`) | Ініціалізує сесію користувача та зберігає підписаний `sessionId` у `httpOnly` cookie на 1 годину. |
 | `loggerMiddleware` | `src/middlewares/logger.middleware.mjs` | `GET /` | Виводить у консоль мітку часу (ISO), HTTP-метод та URL запиту. |
-| `basicAuth` | `src/middlewares/auth.middleware.mjs` | `/users`, `/users/:userId` | Перевіряє наявність заголовка `Authorization`. За відсутності повертає `401 Unauthorized`. |
+| `basicAuth` | `src/middlewares/auth.middleware.mjs` | `POST`, `PUT`, `DELETE` на `/users` | Перевіряє наявність заголовка `Authorization`. За відсутності повертає `401 Unauthorized`. |
 | `validationMiddleware` | `src/middlewares/validation.middleware.mjs` | `POST /users`, `PUT /users/:userId` | Перевіряє, що `req.body.name` є непорожнім рядком, та обрізає зайві пробіли. Інакше повертає `400 Bad Request`. |
 | `checkArticlePermissions` | `src/middlewares/permissions.middleware.mjs` | `/articles`, `/articles/:articleId` | Дозволяє `GET`-запити всім, але для `POST`, `PUT`, `DELETE` вимагає роль `admin` або `editor` (у `req.session.role` або заголовку `x-user-role`). Інакше повертає `403 Forbidden`. |
 | `validateArticleData` | `src/middlewares/validation.middleware.mjs` | `POST /articles`, `PUT /articles/:articleId` | Перевіряє, що `req.body.title` є непорожнім рядком. Інакше повертає `400 Bad Request`. |
@@ -112,36 +123,30 @@ express-site/
 
 ---
 
-## Довідник маршрутів API
-
-Усі відповіді сервера повертаються у текстовому форматі.
+## Довідник маршрутів
 
 ### 1. Кореневий маршрут
 
-| Метод | Маршрут | Мідлвари | Успішна відповідь | Опис |
+| Метод | Маршрут | Мідлвари | Відповідь | Опис |
 |---|---|---|---|---|
 | `GET` | `/` | `loggerMiddleware` | `200 OK` (`Get root route`) | Повертає привітання та логує вхідний запит. |
 
-### 2. Користувачі (`/users`)
+### 2. Користувачі (`/users`) — Шаблонізатор PUG
 
-> **Вимога безпеки:** усі запити до `/users` та `/users/:userId` повинні містити заголовок `Authorization` (наприклад, `Authorization: Bearer token123`).
-
-| Метод | Маршрут | Мідлвари | Тіло запиту (JSON) | Коди відповідей | Опис |
+| Метод | Маршрут | Мідлвари | Тіло / Заголовки | Коди відповідей | Опис |
 |---|---|---|---|---|---|
-| `GET` | `/users` | `basicAuth` | — | `200 OK`, `401 Unauthorized` | Повертає список усіх користувачів. |
-| `POST` | `/users` | `basicAuth`, `validationMiddleware` | `{"name": "Alice"}` | `201 Created`, `400 Bad Request`, `401 Unauthorized` | Створює нового користувача. |
-| `GET` | `/users/:userId` | `basicAuth` | — | `200 OK`, `401 Unauthorized`, `404 Not Found` | Повертає дані користувача за його `userId`. |
-| `PUT` | `/users/:userId` | `basicAuth`, `validationMiddleware` | `{"name": "Bob"}` | `200 OK`, `400`, `401`, `404` | Оновлює ім'я існуючого користувача. |
-| `DELETE` | `/users/:userId` | `basicAuth` | — | `204 No Content`, `401`, `404` | Видаляє користувача за його `userId`. |
+| `GET` | `/users` | — | — | `200 OK` (HTML / PUG) | Рендерить HTML-сторінку зі списком усіх користувачів (`views/users/index.pug`). |
+| `GET` | `/users/:userId` | — | — | `200 OK` (HTML / PUG), `404` | Рендерить HTML-сторінку з деталями користувача (`views/users/show.pug`). |
+| `POST` | `/users` | `basicAuth`, `validationMiddleware` | Header: `Authorization`<br>Body: `{"name": "Alice"}` | `201 Created`, `400`, `401` | Створює нового користувача. |
+| `PUT` | `/users/:userId` | `basicAuth`, `validationMiddleware` | Header: `Authorization`<br>Body: `{"name": "Bob"}` | `200 OK`, `400`, `401`, `404` | Оновлює ім'я існуючого користувача. |
+| `DELETE` | `/users/:userId` | `basicAuth` | Header: `Authorization` | `204 No Content`, `401`, `404` | Видаляє користувача за його `userId`. |
 
-### 3. Статті (`/articles`)
+### 3. Статті (`/articles`) — Шаблонізатор EJS
 
-> **Вимога прав доступу:** операції зміни даних (`POST`, `PUT`, `DELETE`) вимагають наявності заголовка `x-user-role: admin` або `x-user-role: editor` (або відповідної ролі в сесії).
-
-| Метод | Маршрут | Мідлвари | Тіло запиту (JSON) | Коди відповідей | Опис |
+| Метод | Маршрут | Мідлвари | Тіло / Заголовки | Коди відповідей | Опис |
 |---|---|---|---|---|---|
-| `GET` | `/articles` | `checkArticlePermissions` | — | `200 OK` | Повертає список усіх статей. |
-| `POST` | `/articles` | `checkArticlePermissions`, `validateArticleData` | `{"title": "Node.js Guide"}` | `201 Created`, `400 Bad Request`, `403 Forbidden` | Створює нову статтю. |
-| `GET` | `/articles/:articleId` | `checkArticlePermissions` | — | `200 OK`, `404 Not Found` | Повертає статтю за її `articleId`. |
-| `PUT` | `/articles/:articleId` | `checkArticlePermissions`, `validateArticleData` | `{"title": "Updated Title"}` | `200 OK`, `400`, `403`, `404` | Оновлює заголовок існуючої статті. |
-| `DELETE` | `/articles/:articleId` | `checkArticlePermissions` | — | `204 No Content`, `403`, `404` | Видаляє статтю за її `articleId`. |
+| `GET` | `/articles` | `checkArticlePermissions` | — | `200 OK` (HTML / EJS) | Рендерить HTML-сторінку зі списком усіх статей (`views/articles/index.ejs`). |
+| `GET` | `/articles/:articleId` | `checkArticlePermissions` | — | `200 OK` (HTML / EJS), `404` | Рендерить HTML-сторінку з деталями статті (`views/articles/show.ejs`). |
+| `POST` | `/articles` | `checkArticlePermissions`, `validateArticleData` | Header: `x-user-role: admin`<br>Body: `{"title": "Node.js Guide"}` | `201 Created`, `400`, `403` | Створює нову статтю. |
+| `PUT` | `/articles/:articleId` | `checkArticlePermissions`, `validateArticleData` | Header: `x-user-role: editor`<br>Body: `{"title": "Updated Title"}` | `200 OK`, `400`, `403`, `404` | Оновлює заголовок існуючої статті. |
+| `DELETE` | `/articles/:articleId` | `checkArticlePermissions` | Header: `x-user-role: admin` | `204 No Content`, `403`, `404` | Видаляє статтю за її `articleId`. |

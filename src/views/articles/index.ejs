@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Список статей | Express MVC</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<div class="container">
+    <header>
+        <div>
+            <h1>Статті</h1>
+            <span class="badge" style="background-color: #dcfce7; color: #166534;">Шаблонізатор: EJS</span>
+        </div>
+        <nav>
+            <a href="/">Головна</a>
+            <a href="/users">Користувачі</a>
+            <a href="/articles">Статті</a>
+        </nav>
+    </header>
+
+    <% if (articles && articles.length > 0) { %>
+        <ul class="list">
+            <% articles.forEach(function(article) { %>
+                <li class="card">
+                    <div>
+                        <div class="card-title"><%= article.title %></div>
+                        <div class="card-meta">ID: <%= article.id %></div>
+                    </div>
+                    <a class="btn" href="/articles/<%= article.id %>">Читати далі</a>
+                </li>
+            <% }); %>
+        </ul>
+    <% } else { %>
+        <p>Список статей порожній.</p>
+    <% } %>
+</div>
+</body>
+</html>

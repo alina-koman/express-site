@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import { users } from '../models/user.model.mjs'
 
 export const getUsers = ('/', (req, res) => {
@@ -10,7 +11,7 @@ export const getUsers = ('/', (req, res) => {
 
 export const createUser =(req, res) => {
     const { name } = req.body || {}
-    const id = Date.now().toString()
+    const id = crypto.randomUUID()
     const trimmedName = name.trim()
     users.set(id, {'name': trimmedName})
 

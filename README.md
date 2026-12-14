@@ -11,8 +11,8 @@
 - **Мульти-шаблонізація (PUG + EJS):**
     - маршрути `/users` та `/users/:userId` рендеряться рушієм **PUG**;
     - маршрути `/articles` та `/articles/:articleId` рендеряться рушієм **EJS**.
-- **Персоналізація через Cookies (`cookie-parser`):** вибір та збереження світлої або темної теми оформлення сайту (`light` / `dark`) у cookie на 30 днів із автоматичним застосуванням до всіх PUG та EJS сторінок.
-- **Авторизація через JWT (`jsonwebtoken`):** маршрути реєстрації (`/auth/register`), входу (`/auth/login`) та виходу (`/auth/logout`), що генерують JWT і зберігають його у захищеному `httpOnly` cookie, а також мідлвар `authenticateJwt` для захисту приватних маршрутів.
+- **Персоналізація через Cookies (`cookie-parser`):** вибір та збереження світлої або темної теми оформлення сайту (`light` / `dark`) у cookie на 30 днів із автоматичним застосуванням до всіх PUG та EJS сторінок та захистом від Open Redirect.
+- **Авторизація через JWT (`jsonwebtoken` + `bcryptjs`):** маршрути реєстрації (`/auth/register`), входу (`/auth/login`), виходу (`/auth/logout`) та профілю (`/auth/profile`) із хешуванням паролів за допомогою `bcryptjs`, серверним призначенням ролей, генерацією JWT і збереженням токена у захищеному `httpOnly` cookie.
 - **Глобальна обробка помилок:** перехоплення неіснуючих маршрутів (`404 Not Found`) та внутрішніх збоїв сервера (`500 Internal Server Error`).
 
 ---
@@ -20,10 +20,10 @@
 ## Технологічний стек
 
 - **Runtime:** Node.js (ES Modules)
-- **Framework:** Express.js (`^4.21.2`)
+- **Framework:** Express.js (`^5.3.0`)
 - **Template Engines:** `pug`, `ejs`
-- **Cookies & Auth:** `cookie-parser`, `jsonwebtoken`, `express-session`
-- **Сховище даних:** In-memory `Map` (інкапсульовано у шарі моделей)
+- **Cookies & Auth:** `cookie-parser`, `jsonwebtoken`, `bcryptjs`, `express-session`, `dotenv`
+- **Сховище даних:** In-memory `Map` з генерацією унікальних ідентифікаторів через `crypto.randomUUID()`
 
 ---
 
@@ -48,7 +48,7 @@ express-site/
 │   │       └── show.ejs               # Деталі статті (/articles/:articleId)
 │   ├── controllers/                   # C — Бізнес-логіка запитів та рендерингу
 │   │   ├── root.controller.mjs        # Обробник кореневого маршруту
-│   │   ├── auth.controller.mjs        # Реєстрація, вхід, вихід та генерація JWT
+│   │   ├── auth.controller.mjs        # Реєстрація, вхід, вихід, профіль та генерація JWT
 │   │   ├── theme.controller.mjs       # Збереження теми оформлення у cookies
 │   │   ├── user.controller.mjs        # Рендеринг PUG та CRUD для /users
 │   │   └── article.controller.mjs     # Рендеринг EJS та CRUD для /articles
@@ -56,7 +56,7 @@ express-site/
 │   │   ├── logger.middleware.mjs      # Логування вхідних запитів
 │   │   ├── auth.middleware.mjs        # Перевірка JWT із httpOnly cookie
 │   │   ├── validation.middleware.mjs  # Валідація вхідних даних (POST / PUT)
-│   │   ├── permissions.middleware.mjs # Перевірка прав доступу до статей
+│   │   ├── permissions.middleware.mjs # Перевірка прав доступу до статей за JWT-роллю
 │   │   └── error.middleware.mjs       # Глобальна обробка помилок (404, 500)
 │   ├── routes/                        # Маршрути та підключення мідлварів
 │   │   ├── index.mjs                  # Головний роутер додатку
@@ -65,52 +65,55 @@ express-site/
 │   │   ├── user.routes.mjs            # Маршрути /users та /users/:userId
 │   │   └── article.routes.mjs         # Маршрути /articles та /articles/:articleId
 │   └── server.mjs                     # Точка входу, Express, static, cookie-parser, views
+├── .env.example
 ├── .gitignore
 ├── package.json
 └── README.md
 ```
 
----
-
 ## Встановлення та запуск
 
 ### Передумови
 
-- Встановлений **Node.js** версії 18.x або новішої.
-- Менеджер пакетів **npm**.
+- Встановлений Node.js версії 18.x або новішої.
+- Менеджер пакетів npm.
 
 ### Покрокова інструкція
 
-1. Клонуйте репозиторій та перейдіть у директорію проєкту:
+Клонуйте репозиторій та перейдіть у директорію проєкту:
 
-   ```bash
-   git clone git@github.com:alina-koman/express-site.git
-   cd express-site
-   ```
+```bash
+git clone git@github.com:alina-koman/express-site.git
+cd express-site
+```
 
-2. Встановіть залежності:
+Встановіть залежності:
 
-   ```bash
-   npm install
-   ```
+```bash
+npm install
+```
 
-3. Запустіть сервер:
+Налаштуйте змінні середовища: створіть файл `.env` у корені проєкту (на основі `.env.example`) та вкажіть секретні ключі:
 
-    - Стандартний запуск:
+```
+PORT=3000
+JWT_SECRET=your_super_secret_jwt_key
+SESSION_SECRET=your_super_secret_session_key
+```
 
-      ```bash
-      npm start
-      ```
+Запустіть сервер:
 
-    - Запуск у режимі розробки (з автоматичним перезапуском при зміні файлів):
+Стандартний запуск:
+```bash
+npm start
+```
 
-      ```bash
-      npm run dev
-      ```
+Запуск у режимі розробки (з автоматичним перезапуском при зміні файлів):
+```bash
+npm run dev
+```
 
-Після запуску сервер працює на порту `3000`: `http://localhost:3000`.
-
----
+Після запуску сервер працює на порту 3000: http://localhost:3000.
 
 ## Архітектура мідлварів
 
@@ -120,14 +123,12 @@ express-site/
 | `cookieParser` | `src/server.mjs` | Глобально (`app.use`) | Парсить заголовок `Cookie` та заповнює об'єкт `req.cookies`. |
 | `themeMiddleware` | `src/server.mjs` | Глобально (`app.use`) | Зчитує `req.cookies.theme` (`light` або `dark`) і передає його в `res.locals.theme` для всіх шаблонів PUG та EJS. |
 | `loggerMiddleware` | `src/middlewares/logger.middleware.mjs` | `GET /` | Виводить у консоль мітку часу (ISO), HTTP-метод та URL запиту. |
-| `authenticateJwt` | `src/middlewares/auth.middleware.mjs` | `/auth/profile`, `POST`, `PUT`, `DELETE` на `/users` | Зчитує JWT із `req.cookies.token`, перевіряє підпис за допомогою `jwt.verify()` та додає `req.user`. Повертає `401 Unauthorized` за відсутності або невалідності токена. |
+| `authenticateJwt` | `src/middlewares/auth.middleware.mjs` | `/auth/profile`, `POST/PUT/DELETE` на `/users` та `/articles` | Зчитує JWT із `req.cookies.token`, перевіряє підпис за допомогою `jwt.verify()` та додає `req.user`. Повертає `401 Unauthorized` за відсутності або невалідності токена. |
 | `validationMiddleware` | `src/middlewares/validation.middleware.mjs` | `POST /users`, `PUT /users/:userId` | Перевіряє, що `req.body.name` є непорожнім рядком. Інакше повертає `400 Bad Request`. |
-| `checkArticlePermissions` | `src/middlewares/permissions.middleware.mjs` | `/articles`, `/articles/:articleId` | Дозволяє `GET`-запити всім, але для `POST`, `PUT`, `DELETE` вимагає роль `admin` або `editor`. Інакше повертає `403 Forbidden`. |
+| `checkArticlePermissions` | `src/middlewares/permissions.middleware.mjs` | `/articles`, `/articles/:articleId` | Дозволяє GET-запити всім, але для POST, PUT, DELETE перевіряє роль `admin` або `editor` із декодованого JWT (`req.user.role`). Інакше повертає `403 Forbidden`. |
 | `validateArticleData` | `src/middlewares/validation.middleware.mjs` | `POST /articles`, `PUT /articles/:articleId` | Перевіряє, що `req.body.title` є непорожнім рядком. Інакше повертає `400 Bad Request`. |
 | `notFoundHandler` | `src/middlewares/error.middleware.mjs` | Усі невідомі маршрути | Повертає `404 Not Found` для запитів на неіснуючі URL. |
 | `errorHandler` | `src/middlewares/error.middleware.mjs` | Глобально (4 аргументи) | Логує стек викликів помилки та повертає `500 Internal Server Error`. |
-
----
 
 ## Довідник маршрутів
 
@@ -135,48 +136,46 @@ express-site/
 
 | Метод | Маршрут | Мідлвари | Тіло / Параметри | Коди відповідей | Опис |
 |---|---|---|---|---|---|
-| `GET` | `/` | `loggerMiddleware` | — | `200 OK` (`Get root route`) | Повертає текстове привітання та логує запит. |
-| `POST` | `/theme` | — | Body: `{"theme": "dark"}` або `{"theme": "light"}` | `200 OK`, `400` | Зберігає обрану тему у cookie `theme`. |
-| `GET` | `/theme?theme=dark` | — | Query: `theme=dark` / `theme=light` | `302 Redirect` | Перемикає тему з браузера, зберігає cookie `theme` та повертає користувача на попередню сторінку. |
+| GET | `/` | `loggerMiddleware` | — | `200 OK` (Get root route) | Повертає текстове привітання та логує запит. |
+| POST | `/theme` | — | Body: `{"theme": "dark"}` або `{"theme": "light"}` | `200 OK`, `400` | Зберігає обрану тему у cookie `theme` на 30 днів. |
+| GET | `/theme?theme=dark` | — | Query: `theme=dark` / `theme=light` | `302 Redirect`, `400` | Перемикає тему з браузера, зберігає cookie `theme` та перенаправляє на безпечний внутрішній маршрут. |
 
 ### 2. Авторизація через JWT (`/auth`)
 
 | Метод | Маршрут | Мідлвари | Тіло / Cookie | Коди відповідей | Опис |
 |---|---|---|---|---|---|
-| `POST` | `/auth/register` | — | Body: `{"username": "alina", "password": "secret"}` | `201 Created`, `400`, `409 Conflict` | Реєструє нового користувача, генерує JWT та записує його в `httpOnly` cookie `token`. |
-| `POST` | `/auth/login` | — | Body: `{"username": "alina", "password": "secret"}` | `200 OK`, `400`, `401 Unauthorized` | Перевіряє облікові дані, генерує JWT та зберігає його в `httpOnly` cookie `token`. |
-| `POST` | `/auth/logout` | — | — | `200 OK` | Очищує cookie `token` та завершує сеанс користувача. |
-| `GET` | `/auth/profile` | `authenticateJwt` | Cookie: `token=<jwt>` | `200 OK`, `401 Unauthorized` | Повертає дані поточного авторизованого користувача з JWT. |
+| POST | `/auth/register` | — | Body: `{"username": "alina", "password": "secret123"}` | `201 Created`, `400`, `409 Conflict` | Хешує пароль (bcryptjs), реєструє користувача із серверною роллю (`user`, або `admin` для облікового запису admin), генерує JWT та зберігає його в httpOnly cookie `token`. |
+| POST | `/auth/login` | — | Body: `{"username": "alina", "password": "secret123"}` | `200 OK`, `400`, `401 Unauthorized` | Перевіряє пароль через `bcrypt.compare()`, генерує JWT та зберігає його в httpOnly cookie `token`. |
+| POST | `/auth/logout` | — | — | `200 OK` | Очищує cookie `token` та завершує сеанс користувача. |
+| GET | `/auth/profile` | `authenticateJwt` | Cookie: `token=<jwt>` | `200 OK`, `401 Unauthorized` | Повертає ім'я та роль поточного автентифікованого користувача з JWT. |
 
 ### 3. Користувачі (`/users`) — Шаблонізатор PUG
 
 | Метод | Маршрут | Мідлвари | Тіло / Cookie | Коди відповідей | Опис |
 |---|---|---|---|---|---|
-| `GET` | `/users` | — | — | `200 OK` (HTML / PUG) | Рендерить HTML-сторінку зі списком користувачів (`views/users/index.pug`) з урахуванням теми з cookie та `favicon.ico`. |
-| `GET` | `/users/:userId` | — | — | `200 OK` (HTML / PUG), `404` | Рендерить HTML-сторінку профілю користувача (`views/users/show.pug`). |
-| `POST` | `/users` | `authenticateJwt`, `validationMiddleware` | Cookie: `token=<jwt>`<br>Body: `{"name": "Alice"}` | `201 Created`, `400`, `401` | Створює нового користувача (доступно лише авторизованим користувачам із валідним JWT). |
-| `PUT` | `/users/:userId` | `authenticateJwt`, `validationMiddleware` | Cookie: `token=<jwt>`<br>Body: `{"name": "Bob"}` | `200 OK`, `400`, `401`, `404` | Оновлює ім'я користувача за ID. |
-| `DELETE` | `/users/:userId` | `authenticateJwt` | Cookie: `token=<jwt>` | `204 No Content`, `401`, `404` | Видаляє користувача за ID. |
+| GET | `/users` | — | — | `200 OK` (HTML / PUG) | Рендерить HTML-сторінку зі списком користувачів (`views/users/index.pug`) з урахуванням теми з cookie та favicon.ico. |
+| GET | `/users/:userId` | — | — | `200 OK` (HTML / PUG), `404` | Рендерить HTML-сторінку профілю користувача (`views/users/show.pug`) з його ID та ім'ям. |
+| POST | `/users` | `authenticateJwt`, `validationMiddleware` | Cookie: `token=<jwt>`, Body: `{"name": "Alice"}` | `201 Created`, `400`, `401` | Створює нового користувача з унікальним `crypto.randomUUID()`. |
+| PUT | `/users/:userId` | `authenticateJwt`, `validationMiddleware` | Cookie: `token=<jwt>`, Body: `{"name": "Bob"}` | `200 OK`, `400`, `401`, `404` | Оновлює ім'я користувача за ID. |
+| DELETE | `/users/:userId` | `authenticateJwt` | Cookie: `token=<jwt>` | `204 No Content`, `401`, `404` | Видаляє користувача за ID. |
 
 ### 4. Статті (`/articles`) — Шаблонізатор EJS
 
-| Метод | Маршрут | Мідлвари | Тіло / Заголовки | Коди відповідей | Опис |
+| Метод | Маршрут | Мідлвари | Тіло / Cookie | Коди відповідей | Опис |
 |---|---|---|---|---|---|
-| `GET` | `/articles` | `checkArticlePermissions` | — | `200 OK` (HTML / EJS) | Рендерить HTML-сторінку зі списком статей (`views/articles/index.ejs`) з урахуванням теми з cookie та `favicon.ico`. |
-| `GET` | `/articles/:articleId` | `checkArticlePermissions` | — | `200 OK` (HTML / EJS), `404` | Рендерить HTML-сторінку деталей статті (`views/articles/show.ejs`). |
-| `POST` | `/articles` | `checkArticlePermissions`, `validateArticleData` | Header: `x-user-role: admin`<br>Body: `{"title": "Express JWT"}` | `201 Created`, `400`, `403` | Створює нову статтю. |
-| `PUT` | `/articles/:articleId` | `checkArticlePermissions`, `validateArticleData` | Header: `x-user-role: editor`<br>Body: `{"title": "Updated"}` | `200 OK`, `400`, `403`, `404` | Оновлює заголовок статті за ID. |
-| `DELETE` | `/articles/:articleId` | `checkArticlePermissions` | Header: `x-user-role: admin` | `204 No Content`, `403`, `404` | Видаляє статтю за ID. |
+| GET | `/articles` | — | — | `200 OK` (HTML / EJS) | Рендерить HTML-сторінку зі списком статей (`views/articles/index.ejs`) з урахуванням теми з cookie та favicon.ico. |
+| GET | `/articles/:articleId` | — | — | `200 OK` (HTML / EJS), `404` | Рендерить HTML-сторінку деталей статті (`views/articles/show.ejs`) з її ID та заголовком. |
+| POST | `/articles` | `authenticateJwt`, `checkArticlePermissions`, `validateArticleData` | Cookie: `token=<jwt>` (роль admin/editor), Body: `{"title": "Express JWT"}` | `201 Created`, `400`, `401`, `403` | Створює нову статтю з унікальним `crypto.randomUUID()`. |
+| PUT | `/articles/:articleId` | `authenticateJwt`, `checkArticlePermissions`, `validateArticleData` | Cookie: `token=<jwt>` (роль admin/editor), Body: `{"title": "Updated"}` | `200 OK`, `400`, `401`, `403`, `404` | Оновлює заголовок статті за ID. |
+| DELETE | `/articles/:articleId` | `authenticateJwt`, `checkArticlePermissions` | Cookie: `token=<jwt>` (роль admin/editor) | `204 No Content`, `401`, `403`, `404` | Видаляє статтю за ID. |
 
----
-
-## Приклади тестування через `curl`
+## Приклади тестування через curl
 
 ```bash
-# 1. Реєстрація та збереження JWT у httpOnly cookie (файл cookies.txt)
+# 1. Реєстрація адміністратора та збереження JWT у httpOnly cookie (файл cookies.txt)
 curl -i -c cookies.txt -X POST http://localhost:3000/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"username": "alina", "password": "secret123"}'
+  -d '{"username": "admin", "password": "secret123"}'
 
 # 2. Перевірка захищеного профілю за допомогою збереженого cookie
 curl -i -b cookies.txt http://localhost:3000/auth/profile
@@ -186,11 +185,16 @@ curl -i -b cookies.txt -X POST http://localhost:3000/users \
   -H "Content-Type: application/json" \
   -d '{"name": "Alice"}'
 
-# 4. Збереження темної теми оформлення у cookie
+# 4. Створення статті (доступно для автентифікованого користувача з роллю admin)
+curl -i -b cookies.txt -X POST http://localhost:3000/articles \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Securing Express with JWT"}'
+
+# 5. Збереження темної теми оформлення у cookie
 curl -i -c cookies.txt -X POST http://localhost:3000/theme \
   -H "Content-Type: application/json" \
   -d '{"theme": "dark"}'
 
-# 5. Вихід із системи (очищення JWT cookie)
+# 6. Вихід із системи (очищення JWT cookie)
 curl -i -b cookies.txt -c cookies.txt -X POST http://localhost:3000/auth/logout
 ```

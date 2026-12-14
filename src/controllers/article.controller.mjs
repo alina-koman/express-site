@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { articles } from '../models/article.model.mjs'
 
 
@@ -12,7 +13,7 @@ export const getArticles = ('/', (req, res) => {
 export const createArticle = (req, res) => {
     const { title } = req.body || {}
 
-    const id = Date.now().toString()
+    const id = crypto.randomUUID()
     const trimmedTitle = title.trim()
     articles.set(id, {'title': trimmedTitle})
 

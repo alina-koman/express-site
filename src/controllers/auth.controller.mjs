@@ -1,7 +1,6 @@
 import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
 import { authUsers } from '../models/user.model.mjs';
-
-export const JWT_SECRET = process.env.JWT_SECRET || 'super-jwt-secret-key-change-in-prod';
 
 const COOKIE_OPTIONS = {
     httpOnly: true,
@@ -9,56 +8,97 @@ const COOKIE_OPTIONS = {
     maxAge: 1000 * 60 * 60, // 1 година
 };
 
-export const register = (req, res) => {
-    const { username, password, role = 'admin' } = req.body || {};
-
-    if (!username || typeof username !== 'string' || !password || typeof password !== 'string') {
-        return res.status(400).send('Bad Request: Username and password are required');
+const getJwtSecret = () => {
+    if (!process.env.JWT_SECRET) {
+        throw new Error('JWT_SECRET environment variable is not configured');
     }
-
-    const normalizedUsername = username.trim();
-
-    if (authUsers.has(normalizedUsername)) {
-        return res.status(409).send('Conflict: User already exists');
-    }
-
-    const newUser = { username: normalizedUsername, password, role };
-    authUsers.set(normalizedUsername, newUser);
-
-    const token = jwt.sign(
-        { username: newUser.username, role: newUser.role },
-        JWT_SECRET,
-        { expiresIn: '1h' }
-    );
-
-    res.cookie('token', token, COOKIE_OPTIONS);
-    return res.status(201).send(`User ${normalizedUsername} registered successfully`);
+    return process.env.JWT_SECRET;
 };
 
-export const login = (req, res) => {
-    const { username, password } = req.body || {};
+export const register = async (req, res, next) => {
+    try {
+        const { username, password } = req.body || {};
 
-    if (!username || !password) {
-        return res.status(400).send('Bad Request: Username and password are required');
+        if (typeof username !== 'string' || username.trim().length === 0) {
+            return res.status(400).send('Bad Request: Username must be a non-empty string');
+        }
+
+        if (typeof password !== 'string' || password.trim().length < 6) {
+            return res.status(400).send('Bad Request: Password must be a string with at least 6 characters');
+        }
+
+        const normalizedUsername = username.trim();
+
+        if (authUsers.has(normalizedUsername)) {
+            return res.status(409).send('Conflict: User already exists');
+        }
+
+        // Роль призначається виключно на сервері (клієнт не може передати її в body)
+        const assignedRole = normalizedUsername === 'admin' ? 'admin' : 'user';
+        const passwordHash = await bcrypt.hash(password, 10);
+
+        const newUser = {
+            username: normalizedUsername,
+            passwordHash,
+            role: assignedRole,
+        };
+        authUsers.set(normalizedUsername, newUser);
+
+        const token = jwt.sign(
+            { username: newUser.username, role: newUser.role },
+            getJwtSecret(),
+            { expiresIn: '1h' }
+        );
+
+        res.cookie('token', token, COOKIE_OPTIONS);
+        return res.status(201).send(`User ${normalizedUsername} registered successfully`);
+    } catch (err) {
+        next(err);
     }
+};
 
-    const user = authUsers.get(username.trim());
+export const login = async (req, res, next) => {
+    try {
+        const { username, password } = req.body || {};
 
-    if (!user || user.password !== password) {
-        return res.status(401).send('Unauthorized: Invalid username or password');
+        if (typeof username !== 'string' || username.trim().length === 0) {
+            return res.status(400).send('Bad Request: Username must be a non-empty string');
+        }
+
+        if (typeof password !== 'string' || password.length === 0) {
+            return res.status(400).send('Bad Request: Password is required');
+        }
+
+        const normalizedUsername = username.trim();
+        const user = authUsers.get(normalizedUsername);
+
+        if (!user) {
+            return res.status(401).send('Unauthorized: Invalid username or password');
+        }
+
+        const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+        if (!isPasswordValid) {
+            return res.status(401).send('Unauthorized: Invalid username or password');
+        }
+
+        const token = jwt.sign(
+            { username: user.username, role: user.role },
+            getJwtSecret(),
+            { expiresIn: '1h' }
+        );
+
+        res.cookie('token', token, COOKIE_OPTIONS);
+        return res.status(200).send(`Logged in as ${user.username}`);
+    } catch (err) {
+        next(err);
     }
-basicAuth
-    const token = jwt.sign(
-        { username: user.username, role: user.role },
-        JWT_SECRET,
-        { expiresIn: '1h' }
-    );
-
-    res.cookie('token', token, COOKIE_OPTIONS);
-    return res.status(200).send(`Logged in as ${user.username}`);
 };
 
 export const logout = (req, res) => {
-    res.clearCookie('token');
+    res.clearCookie('token', { httpOnly: true, sameSite: 'lax' });
     return res.status(200).send('Logged out successfully');
+};
+
+export const getProfile = (req, res) => {
+    return res.status(200).send(`Authenticated user: ${req.user.username} (role: ${req.user.role})`);
 };

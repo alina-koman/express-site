@@ -1,5 +1,6 @@
 // Реалізація EXPRESS сервера відповідно до завдання, описаного у файлі ASSIGNMENT.md
 // Імпортуємо необхідні модулі
+import 'dotenv/config'
 import express from 'express'
 import session from 'express-session'
 import cookieParser from 'cookie-parser'

@@ -9,6 +9,15 @@ import { fileURLToPath } from 'url'
 import router from './routes/index.mjs'
 import { notFoundHandler, errorHandler } from './middlewares/error.middleware.mjs'
 
+const validateSecret = (secret, name) => {
+    if (!secret || secret.trim() === '' || secret.trim().toLowerCase() === 'null') {
+        throw new Error(`Invalid or missing required environment variable: ${name}`)
+    }
+}
+
+validateSecret(process.env.JWT_SECRET, 'JWT_SECRET')
+validateSecret(process.env.SESSION_SECRET, 'SESSION_SECRET')
+
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 

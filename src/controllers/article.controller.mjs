@@ -26,7 +26,7 @@ export const getArticleById = (req, res) => {
     if (!articles.has(articleId)) {
         return res.status(404).send('Not Found')
     }
-    const article = articles.get(articleId)
+    const article = { ...articles.get(articleId), id: articleId }
     res.status(200).render('articles/show.ejs', { article })
 }
 

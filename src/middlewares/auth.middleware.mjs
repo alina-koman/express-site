@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken'
 
 export const authenticateJwt = (req, res, next) => {
-    const token = req.cookie?.token
+    const token = req.cookies?.token
 
     if (!token) {
         return res.status(401).send('Access denied. No token provided in cookies.')

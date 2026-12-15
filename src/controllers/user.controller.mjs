@@ -25,7 +25,7 @@ export const getUserById = (req, res) => {
         return res.status(404).send('Not Found')
     }
 
-    const user = users.get(userId)
+    const user = { ...users.get(userId), id: userId }
     res.status(200).render('users/show.pug', { user })
 }
 

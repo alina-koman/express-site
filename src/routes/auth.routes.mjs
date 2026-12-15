@@ -5,6 +5,8 @@ import { authenticateJwt } from '../middlewares/auth.middleware.mjs'
 const router = Router()
 
 router.post('/register', register)
-router.post('/login', authenticateJwt, login)
+router.post('/login', login)
 router.post('/logout', logout)
 router.get('/profile', authenticateJwt, getProfile)
+
+export default router

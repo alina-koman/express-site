@@ -10,7 +10,7 @@ export const validationMiddleware = (req, res, next) => {
 
 export const validateArticleData = (req, res, next) => {
     const { title } = req.body || {}
-    if (typeof title !== 'string' || !title.trim().length === 0) {
+    if (typeof title !== 'string' || title.trim().length === 0) {
         return res.status(400).send('Bad Request: User title must be a non-empty string')
     }
 

@@ -9,10 +9,11 @@ const COOKIE_OPTIONS = {
 };
 
 const getJwtSecret = () => {
-    if (!process.env.JWT_SECRET) {
+    const secret = process.env.JWT_SECRET;
+    if (!secret || secret.trim() === '' || secret.trim().toLowerCase() === 'null') {
         throw new Error('JWT_SECRET environment variable is not configured');
     }
-    return process.env.JWT_SECRET;
+    return secret;
 };
 
 export const register = async (req, res, next) => {
@@ -33,9 +34,14 @@ export const register = async (req, res, next) => {
             return res.status(409).send('Conflict: User already exists');
         }
 
-        // Роль призначається виключно на сервері (клієнт не може передати її в body)
-        const assignedRole = normalizedUsername === 'admin' ? 'admin' : 'user';
+        // Публічна реєстрація завжди призначає роль звичайного користувача
+        const assignedRole = 'user';
         const passwordHash = await bcrypt.hash(password, 10);
+
+        // Повторна перевірка після асинхронної операції для захисту від race condition
+        if (authUsers.has(normalizedUsername)) {
+            return res.status(409).send('Conflict: User already exists');
+        }
 
         const newUser = {
             username: normalizedUsername,

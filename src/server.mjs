@@ -6,6 +6,7 @@ import session from 'express-session'
 import cookieParser from 'cookie-parser'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import passport from './config/passport.mjs'
 import router from './routes/index.mjs'
 import { notFoundHandler, errorHandler } from './middlewares/error.middleware.mjs'
 
@@ -24,7 +25,10 @@ const __dirname = path.dirname(__filename)
 // Створюємо EXPRESS сервер
 const app = express()
 const PORT = process.env.PORT || 3000
+const isSecureCookie =
+    process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === 'true';
 
+app.set('trust proxy', 1);
 app.set('views', path.join(__dirname, 'views'))
 app.set('view engine', 'pug')
 
@@ -41,15 +45,22 @@ app.use((req, res, next) => {
 
 app.use(
     session({
-        secret: process.env.SECRET || 'super-secret-key-change-in-prod',
+        name: 'connect.sid',
+        secret: process.env.SESSION_SECRET,
         resave: false,
         saveUninitialized: false,
         cookie: {
             httpOnly: true,
-            maxAge: 1000 * 60 * 60,
+            secure: isSecureCookie,
+            sameSite: 'lax',
+            maxAge: 1000 * 60 * 60 * 24,
         }
     })
 )
+
+app.use(passport.initialize())
+app.use(passport.session)
+
 app.use(router)
 
 app.use(notFoundHandler)

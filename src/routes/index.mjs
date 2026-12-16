@@ -12,7 +12,7 @@ import itemRoutes from './item.routes.mjs'
 const router = new Router()
 
 router.get('/', loggerMiddleware, getRoot)
-router.get('/prorected', isAuthenticated, getProtected)
+router.get('/protected', isAuthenticated, getProtected)
 
 router.use('/auth', authRoutes)
 router.use('/theme', themeRoutes)

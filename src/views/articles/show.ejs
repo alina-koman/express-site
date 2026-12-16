@@ -19,9 +19,9 @@
             <a href="/users">Користувачі</a>
             <a href="/articles">Статті</a>
             <% if (theme === 'dark') { %>
-                <a class="theme-switch" href="/theme?theme=light">Світла тема</a>
+                <a class="theme-switch" href="/theme?theme=light&redirect=/articles">Світла тема</a>
             <% } else { %>
-                <a class="theme-switch" href="/theme?theme=dark">Темна тема</a>
+                <a class="theme-switch" href="/theme?theme=dark&redirect=/articles">Темна тема</a>
             <% } %>
         </nav>
     </header>

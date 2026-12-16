@@ -43,8 +43,8 @@ passport.deserializeUser((email, done) => {
         return done(null, false)
     }
 
-    const { ...passportHash,  ...safeUser } = user
-    done(null, user)
+    const { passwordHash,  ...safeUser } = user
+    done(null, safeUser)
 })
 
 export default passport

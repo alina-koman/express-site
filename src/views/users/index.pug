@@ -17,9 +17,9 @@ html(lang="uk")
                     a(href="/users") Користувачі
                     a(href="/articles") Статті
                     if theme === 'dark'
-                        a.theme-switch(href="/theme?theme=light") Світла тема
+                        a.theme-switch(href="/theme?theme=light&redirect=/users") Світла тема
                     else
-                        a.theme-switch(href="/theme?theme=dark") Темна тема
+                        a.theme-switch(href="/theme?theme=dark&redirect=/users") Темна тема
 
             if users && users.length > 0
                 ul.list

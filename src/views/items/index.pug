@@ -11,6 +11,10 @@ html(lang="uk")
             header.header
                 h1 Дані з MongoDB Atlas
                 nav.nav
+                    a(href="/items") Усі поля
+                    |  |
+                    a(href="/items?fields=title,category") Проекція (title, category)
+                    |  |
                     a(href="/users") Користувачі (PUG)
                     |  |
                     a(href="/articles") Статті (EJS)
@@ -24,8 +28,14 @@ html(lang="uk")
                 ul.list
                     each item in items
                         li.card
-                            h2= item.title
-                            p= item.description
-                            small Категорія: #{item.category} | ID: #{item._id}
+                            if item.title
+                                h2= item.title
+                            if item.description
+                                p= item.description
+                            small
+                                if item.category
+                                    | Категорія: #{item.category}
+                                if item._id
+                                    |  | ID: #{item._id}
             else
                 p У колекції MongoDB Atlas поки немає записів.

@@ -1,37 +1,27 @@
-# Express MVC Web Server (Passport.js, Sessions & MongoDB Atlas)
+# Express MVC Web Server (PUG, EJS, Cookies, Sessions, Passport.js & MongoDB Atlas CRUD)
 
-Модульний вебсервер на базі **Node.js** та **Express.js** із підтримкою ES-модулів (`.mjs`), побудований за архітектурним патерном **MVC** (Models, Views, Controllers, Routes, Middlewares). Проєкт інтегрує хмарну базу даних **MongoDB Atlas** через **Mongoose ODM**, сесійну автентифікацію через **Passport.js** (`passport-local`) зі зберіганням стану в **`express-session`**, а також серверний рендеринг HTML-сторінок за допомогою шаблонізаторів **PUG** та **EJS**.
-
----
-
-## Зміст
-
-- [Основні можливості](#основні-можливості)
-- [Технологічний стек](#технологічний-стек)
-- [Структура проєкту](#структура-проєкту)
-- [Встановлення та налаштування](#встановлення-та-налаштування)
-- [Довідник маршрутів](#довідник-маршрутів)
+Модульний вебсервер на базі **Node.js** та **Express.js** із підтримкою ES-модулів (`.mjs`), побудований за архітектурним патерном **MVC** (Models, Views, Controllers, Routes, Middlewares). Проєкт поєднує рендеринг HTML-сторінок за допомогою шаблонізаторів **PUG** і **EJS**, роздачу статичних файлів (`favicon.ico`, CSS), збереження налаштувань теми оформлення користувача у **Cookies** (`cookie-parser`), сесійну автентифікацію через **Passport.js** (`passport-local` + `express-session`) та повний набір CRUD-операцій і проекцій у хмарній базі даних **MongoDB Atlas**.
 
 ---
 
 ## Основні можливості
 
-- **Інтеграція з MongoDB Atlas (Mongoose ODM):**
-    - асинхронне підключення до хмарного кластера MongoDB Atlas при старті сервера (`src/config/db.mjs`);
-    - визначення схеми даних `Item` із валідацією полів та автоматичними мітками часу (`timestamps: true`) у `src/models/item.model.mjs`;
-    - автоматичне початкове заповнення (seeding) колекції `items` тестовими документами при першому запуску, якщо колекція порожня;
-    - читання документів із MongoDB Atlas та рендеринг їх на сторінці сервера за маршрутом **`GET /items`**.
-- **Автентифікація через Passport.js (`passport-local`) та сесії (`express-session`):**
-    - локальна стратегія входу за **`email` та `password`**;
-    - хешування та перевірка паролів за допомогою `bcryptjs`;
-    - серіалізація та десеріалізація користувачів у сесії (`passport.serializeUser` / `passport.deserializeUser`);
-    - збереження ідентифікатора сесії (`connect.sid`) у захищених cookies із налаштуваннями `httpOnly: true`, `secure` та `sameSite: 'lax'`;
-    - захист маршрутів **`/protected`**, `/auth/profile` та операцій модифікації даних у `/users` і `/articles` за допомогою мідлвара `isAuthenticated` (`req.isAuthenticated()`).
+- **Архітектура MVC:** чітке розділення відповідальності між моделями (`models`), представленнями (`views`), контролерами (`controllers`), маршрутами (`routes`) та мідлварами (`middlewares`).
+- **Повна інтеграція з MongoDB Atlas (`mongoose` + нативні методи колекції):**
+    - підключення до хмарного кластера MongoDB Atlas (`src/config/db.mjs`) через змінну середовища `MONGODB_URI`;
+    - Mongoose-схема `Item` (`src/models/item.model.mjs`) із валідацією обов'язкових полів (`required: true`), автоматичними мітками часу (`timestamps: true`) та початковим наповненням колекції (`seedInitialItems`);
+    - **розширене читання (`find` + `projection`):** фільтрація документів та вибіркове повернення або виключення полів (`?fields=title,category`, `?exclude=description`) як для HTML-сторінки (`GET /items`), так і для JSON API (`GET /items/api`);
+    - **створення документів (`insertOne`, `insertMany`):** додавання одного або масиву документів із попередньою валідацією за схемою Mongoose;
+    - **оновлення та заміна документів (`updateOne`, `updateMany`, `replaceOne`):** точкове оновлення полів одного документа за `ObjectId`, масове оновлення за фільтром та повна заміна документа;
+    - **видалення документів (`deleteOne`, `deleteMany`):** видалення одного документа за `ObjectId` та масове видалення за обов'язковим фільтром.
+- **Автентифікація через Passport.js (`passport-local`):**
+    - локальна стратегія входу за **`email` та `password`** із хешуванням паролів (`bcryptjs`);
+    - збереження сесії (`connect.sid`) у захищених `httpOnly` cookies (`express-session`);
+    - захист маршрутів (`/protected`, `/auth/profile`, операції модифікації в `/users` і `/articles`) через мідлвар `isAuthenticated`.
 - **Мульти-шаблонізація (PUG + EJS):**
     - маршрути `/items`, `/users` та `/users/:userId` рендеряться рушієм **PUG**;
     - маршрути `/articles` та `/articles/:articleId` рендеряться рушієм **EJS**.
-- **Статичні файли та Cookies (`cookie-parser`):** роздача `favicon.ico` і CSS-стилів із директорії `public/`, а також збереження вибраної теми оформлення (`light` / `dark`) у cookie на 30 днів із захистом від Open Redirect.
-- **Глобальна обробка помилок:** перехоплення неіснуючих маршрутів (`404 Not Found`) та внутрішніх збоїв сервера (`500 Internal Server Error`).
+- **Статичні файли, Cookies та обробка помилок:** роздача `favicon.ico` і CSS-стилів із `public/`, перемикання світлої/темної теми через cookies та централізована обробка помилок (`404`, `500`).
 
 ---
 
@@ -58,23 +48,23 @@ express-site/
 │   │   ├── db.mjs                     # Підключення до MongoDB Atlas через Mongoose
 │   │   └── passport.mjs               # Конфігурація Passport LocalStrategy (email/password) та сесій
 │   ├── models/                        # M — Шар даних
-│   │   ├── item.model.mjs             # Mongoose-схема Item та початкове наповнення MongoDB Atlas
-│   │   ├── user.model.mjs             # Колекції користувачів та облікових записів (Map)
-│   │   └── article.model.mjs          # Колекція статей (Map)
+│   │   ├── item.model.mjs             # Mongoose-модель Item для колекції items у MongoDB Atlas
+│   │   ├── user.model.mjs             # Колекції користувачів та облікових записів
+│   │   └── article.model.mjs          # Колекція статей
 │   ├── views/                         # V — Шар представлень (HTML-шаблони)
 │   │   ├── items/
-│   │   │   └── index.pug              # Відображення даних із MongoDB Atlas (/items)
+│   │   │   └── index.pug              # Відображення даних і проекцій із MongoDB Atlas (/items)
 │   │   ├── users/
 │   │   │   ├── index.pug              # Список користувачів (/users)
 │   │   │   └── show.pug               # Деталі користувача (/users/:userId)
 │   │   └── articles/
 │   │       ├── index.ejs              # Список статей (/articles)
 │   │       └── show.ejs               # Деталі статті (/articles/:articleId)
-│   ├── controllers/                   # C — Бізнес-логіка запитів та рендерингу
+│   ├── controllers/                   # C — Бізнес-логіка запитів та операцій БД
 │   │   ├── root.controller.mjs        # Обробник кореневого маршруту
+│   │   ├── item.controller.mjs        # CRUD та find+projection для MongoDB Atlas (/items)
 │   │   ├── auth.controller.mjs        # Реєстрація, вхід, вихід, профіль та /protected
 │   │   ├── theme.controller.mjs       # Збереження теми оформлення у cookies
-│   │   ├── item.controller.mjs        # Читання даних із MongoDB Atlas та рендеринг PUG (/items)
 │   │   ├── user.controller.mjs        # Рендеринг PUG та CRUD для /users
 │   │   └── article.controller.mjs     # Рендеринг EJS та CRUD для /articles
 │   ├── middlewares/                   # Проміжні обробники (Middleware)
@@ -84,13 +74,13 @@ express-site/
 │   │   ├── permissions.middleware.mjs # Перевірка ролей користувача для статей
 │   │   └── error.middleware.mjs       # Глобальна обробка помилок (404, 500)
 │   ├── routes/                        # Маршрути та підключення мідлварів
-│   │   ├── index.mjs                  # Головний роутер додатку (включно з /protected та /items)
+│   │   ├── index.mjs                  # Головний роутер додатку
+│   │   ├── item.routes.mjs            # Маршрути читання (find+projection) та CRUD для /items
 │   │   ├── auth.routes.mjs            # Маршрути /auth/register, /login, /logout, /profile
 │   │   ├── theme.routes.mjs           # Маршрут /theme для збереження теми в cookies
-│   │   ├── item.routes.mjs            # Маршрут /items для відображення документів із MongoDB
 │   │   ├── user.routes.mjs            # Маршрути /users та /users/:userId
 │   │   └── article.routes.mjs         # Маршрути /articles та /articles/:articleId
-│   └── server.mjs                     # Точка входу: Express, static, session, passport, MongoDB, views
+│   └── server.mjs                     # Точка входу, Express, MongoDB Atlas, session, passport, views
 ├── .env.example
 ├── .gitignore
 ├── package.json
@@ -99,110 +89,260 @@ express-site/
 
 ---
 
-## Встановлення та налаштування
+## Встановлення та запуск
 
 ### Передумови
 
-- Встановлений **Node.js** версії **18.x** або новішої та **npm**.
-- Акаунт у хмарному сервісі **MongoDB Atlas** ([cloud.mongodb.com](https://cloud.mongodb.com/)).
+- Встановлений **Node.js** версії 18.x або новішої та **npm**.
+- Акаунт у **MongoDB Atlas** ([cloud.mongodb.com](https://cloud.mongodb.com/)) з активним кластером, користувачем бази `express_site` (права `readWrite`) та дозволеним доступом у **Network Access** (`0.0.0.0/0`).
 
-### Налаштування MongoDB Atlas
-
-1. Створіть безкоштовний кластер (**M0 Free**) у MongoDB Atlas.
-2. У розділі **Security → Database Access** створіть користувача бази даних (наприклад, `express_site_user`) із правами `readWrite` для бази даних `express_site` та збережіть пароль.
-3. У розділі **Security → Network Access** додайте IP-адресу `0.0.0.0/0` (**Allow Access from Anywhere**), щоб сервер міг підключатися до кластера з будь-якого середовища.
-4. У розділі **Database → Connect → Drivers** скопіюйте рядок підключення (Connection String) і вкажіть у ньому назву бази даних `express_site`:
-
-```text
-mongodb+srv://<db_username>:<db_password>@<cluster-url>/express_site?retryWrites=true&w=majority
-```
-
-### Локальний запуск проєкту
+### Кроки запуску
 
 1. Клонуйте репозиторій та перейдіть у директорію проєкту:
 
-   ```bash
-   git clone git@github.com:alina-koman/express-site.git
-   cd express-site
-   ```
+```bash
+git clone git@github.com:alina-koman/express-site.git
+cd express-site
+```
 
 2. Встановіть залежності:
 
-   ```bash
-   npm install
-   ```
+```bash
+npm install
+```
 
 3. Створіть файл `.env` у корені проєкту (на основі `.env.example`):
 
-   ```env
-   PORT=3000
-   SESSION_SECRET=your_super_secret_session_key
-   COOKIE_SECURE=false
-   MONGODB_URI=mongodb+srv://<db_username>:<db_password>@<cluster-url>/express_site?retryWrites=true&w=majority
-   ```
+```env
+PORT=3000
+SESSION_SECRET=your_super_secret_session_key
+COOKIE_SECURE=false
+MONGODB_URI=mongodb+srv://<db_username>:<db_password>@cluster0.xxxxx.mongodb.net/express_site?retryWrites=true&w=majority
+```
 
-   > **Примітка:** у продакшен-середовищі (`NODE_ENV=production` або `COOKIE_SECURE=true`) сесійний cookie автоматично отримує прапорець `secure: true` для передачі через HTTPS. Для локальної розробки на `http://localhost:3000` встановіть `COOKIE_SECURE=false`.
+4. Запустіть сервер:
 
-4. Запустіть сервер.
+```bash
+npm start
+```
 
-   Стандартний запуск:
-
-   ```bash
-   npm start
-   ```
-
-   Запуск у режимі розробки (з автоматичним перезапуском при зміні файлів):
-
-   ```bash
-   npm run dev
-   ```
-
-Після запуску в консолі з'явиться підтвердження підключення (`MongoDB Atlas connected successfully`), база даних `express_site` та колекція `items` автоматично ініціалізуються початковими записами, а сервер буде доступний за адресою [http://localhost:3000](http://localhost:3000).
+Після запуску в консолі з'явиться підтвердження підключення до бази даних: `MongoDB Atlas connected successfully` та `Listening on port 3000`.
 
 ---
 
-## Довідник маршрутів
+## Маршрути та методи роботи з MongoDB Atlas (`/items`)
 
-### 1. Робота з MongoDB Atlas (`/items`) — шаблонізатор PUG
+Усі маршрути колекції `items` визначені у файлі `src/routes/item.routes.mjs` (підключеному в `src/routes/index.mjs` за префіксом `/items`), а їх бізнес-логіка та звернення до колекції реалізовані у `src/controllers/item.controller.mjs` із використанням моделі `Item` із `src/models/item.model.mjs`.
 
-| Метод | Маршрут | Опис | Коди відповідей |
-|-------|---------|------|-----------------|
-| `GET` | `/items` | Отримує список документів із колекції `items` у MongoDB Atlas (`Item.find().sort({ createdAt: -1 }).lean()`) та рендерить HTML-сторінку (`views/items/index.pug`) з урахуванням теми з cookie. | `200 OK` (HTML / PUG), `500` |
+| Операція | HTTP-метод та маршрут | Метод MongoDB | Де реалізовано | Призначення | Коди відповідей |
+|---|---|---|---|---|---|
+| Читання (HTML) | `GET /items` | `Item.collection.find(filter, { projection })` | `src/routes/item.routes.mjs` → `getItems` (`src/controllers/item.controller.mjs`) | Рендерить PUG-сторінку `views/items/index.pug` зі списком документів; підтримує фільтрацію (`?category=...`) та проекцію (`?fields=title,category`). | `200 OK`, `500` |
+| Читання + Проекція (JSON) | `GET /items/api` | `Item.collection.find(filter, { projection })` | `src/routes/item.routes.mjs` → `findItems` (`src/controllers/item.controller.mjs`) | Повертає JSON із відфільтрованими документами та застосованою проекцією полів (`?fields=...` або `?exclude=...`). | `200 OK`, `500` |
+| Створення одного | `POST /items/api/one` | `Item.collection.insertOne(payload)` | `src/routes/item.routes.mjs` → `insertOneItem` (`src/controllers/item.controller.mjs`) | Валідує документ за схемою `Item` (`doc.validate()`) та вставляє один запис у колекцію `items`. | `201 Created`, `400 Bad Request` |
+| Створення багатьох | `POST /items/api/many` | `Item.collection.insertMany(validatedDocs)` | `src/routes/item.routes.mjs` → `insertManyItems` (`src/controllers/item.controller.mjs`) | Валідує кожен об'єкт масиву та додає кілька документів однією операцією `insertMany`. | `201 Created`, `400 Bad Request` |
+| Оновлення одного | `PATCH /items/api/one/:id` | `Item.collection.updateOne({ _id }, { $set })` | `src/routes/item.routes.mjs` → `updateOneItem` (`src/controllers/item.controller.mjs`) | Частково оновлює вказані поля одного документа за його `ObjectId` та оновлює `updatedAt`. | `200 OK`, `400`, `404 Not Found` |
+| Оновлення багатьох | `PATCH /items/api/many` | `Item.collection.updateMany(filter, { $set })` | `src/routes/item.routes.mjs` → `updateManyItems` (`src/controllers/item.controller.mjs`) | Масово оновлює всі документи, що відповідають переданому об'єкту `filter`. | `200 OK`, `400 Bad Request` |
+| Заміна одного | `PUT /items/api/one/:id` | `Item.collection.replaceOne({ _id }, replacement)` | `src/routes/item.routes.mjs` → `replaceOneItem` (`src/controllers/item.controller.mjs`) | Валідує новий об'єкт за схемою `Item` та повністю замінює існуючий документ за `ObjectId`. | `200 OK`, `400`, `404 Not Found` |
+| Видалення одного | `DELETE /items/api/one/:id` | `Item.collection.deleteOne({ _id })` | `src/routes/item.routes.mjs` → `deleteOneItem` (`src/controllers/item.controller.mjs`) | Видаляє один документ із колекції за його `ObjectId`. | `200 OK`, `400`, `404 Not Found` |
+| Видалення багатьох | `DELETE /items/api/many` | `Item.collection.deleteMany(filter)` | `src/routes/item.routes.mjs` → `deleteManyItems` (`src/controllers/item.controller.mjs`) | Видаляє всі документи, що відповідають непорожньому фільтру `filter`. | `200 OK`, `400 Bad Request` |
 
-### 2. Кореневий, захищений маршрут та тема оформлення
+---
 
-| Метод | Маршрут | Мідлвари | Тіло / Параметри | Коди відповідей | Опис |
-|-------|---------|----------|------------------|-----------------|------|
-| `GET` | `/` | `loggerMiddleware` | — | `200 OK` | Повертає текстове привітання та логує запит. |
-| `GET` | `/protected` | `isAuthenticated` | Cookie: `connect.sid=<id>` | `200 OK`, `401` | Захищений маршрут, доступний лише користувачам з активною сесією Passport. |
-| `POST` | `/theme` | — | Body: `{"theme": "dark"}` або `{"theme": "light"}` | `200 OK`, `400` | Зберігає обрану тему в cookie `theme` на 30 днів. |
-| `GET` | `/theme?theme=dark&redirect=/items` | — | Query: `theme`, `redirect` | `302 Redirect`, `400` | Перемикає тему з браузера та повертає користувача на поточну сторінку (`/users`, `/articles`, `/items` або `/`). |
+## Приклади запитів та очікуваних відповідей
 
-### 3. Авторизація через Passport (`/auth`)
+### 1. Розширене читання з проекцією (`find` + `projection`)
 
-| Метод | Маршрут | Мідлвари | Тіло / Cookie | Коди відповідей | Опис |
-|-------|---------|----------|---------------|-----------------|------|
-| `POST` | `/auth/register` | — | Body: `{"email": "alina@example.com", "password": "secret123"}` | `201 Created`, `400`, `409` | Хешує пароль (`bcryptjs`), створює обліковий запис із роллю `user` та відкриває сесію через `req.login()`. |
-| `POST` | `/auth/login` | `passport.authenticate('local')` | Body: `{"email": "alina@example.com", "password": "secret123"}` | `200 OK`, `400`, `401` | Перевіряє облікові дані локальною стратегією Passport (email + password) і зберігає сесію в httpOnly cookie `connect.sid`. |
-| `POST` | `/auth/logout` | — | Cookie: `connect.sid=<id>` | `200 OK` | Завершує сесію Passport (`req.logout()`), знищує сесію в сховищі та очищує cookie `connect.sid`. |
-| `GET` | `/auth/profile` | `isAuthenticated` | Cookie: `connect.sid=<id>` | `200 OK`, `401` | Повертає email та роль поточного автентифікованого користувача із сесії. |
+Повертає лише поля `title` та `category` (автоматично виключаючи `_id`, `description`, `createdAt`, `updatedAt`):
 
-### 4. Користувачі (`/users`) — шаблонізатор PUG
+**Запит:**
 
-| Метод | Маршрут | Мідлвари | Тіло / Cookie | Коди відповідей | Опис |
-|-------|---------|----------|---------------|-----------------|------|
-| `GET` | `/users` | — | — | `200 OK` (HTML / PUG) | Рендерить HTML-сторінку зі списком користувачів (`views/users/index.pug`). |
-| `GET` | `/users/:userId` | — | — | `200 OK` (HTML / PUG), `404` | Рендерить HTML-сторінку профілю користувача (`views/users/show.pug`). |
-| `POST` | `/users` | `isAuthenticated`, `validationMiddleware` | Cookie: `connect.sid=<id>`<br>Body: `{"name": "Alice"}` | `201 Created`, `400`, `401` | Створює нового користувача. |
-| `PUT` | `/users/:userId` | `isAuthenticated`, `validationMiddleware` | Cookie: `connect.sid=<id>`<br>Body: `{"name": "Bob"}` | `200 OK`, `400`, `401`, `404` | Оновлює ім'я користувача за ID. |
-| `DELETE` | `/users/:userId` | `isAuthenticated` | Cookie: `connect.sid=<id>` | `204 No Content`, `401`, `404` | Видаляє користувача за ID. |
+```bash
+curl -i "http://localhost:3000/items/api?fields=title,category"
+```
 
-### 5. Статті (`/articles`) — шаблонізатор EJS
+**Очікувана відповідь (`200 OK`):**
 
-| Метод | Маршрут | Мідлвари | Тіло / Cookie | Коди відповідей | Опис |
-|-------|---------|----------|---------------|-----------------|------|
-| `GET` | `/articles` | — | — | `200 OK` (HTML / EJS) | Рендерить HTML-сторінку зі списком статей (`views/articles/index.ejs`). |
-| `GET` | `/articles/:articleId` | — | — | `200 OK` (HTML / EJS), `404` | Рендерить HTML-сторінку деталей статті (`views/articles/show.ejs`). |
-| `POST` | `/articles` | `isAuthenticated`, `checkArticlePermissions`, `validateArticleData` | Cookie: `connect.sid=<id>` (роль `admin`/`editor`)<br>Body: `{"title": "MongoDB Atlas"}` | `201 Created`, `400`, `401`, `403` | Створює нову статтю. |
-| `PUT` | `/articles/:articleId` | `isAuthenticated`, `checkArticlePermissions`, `validateArticleData` | Cookie: `connect.sid=<id>` (роль `admin`/`editor`)<br>Body: `{"title": "Updated"}` | `200 OK`, `400`, `401`, `403`, `404` | Оновлює заголовок статті за ID. |
-| `DELETE` | `/articles/:articleId` | `isAuthenticated`, `checkArticlePermissions` | Cookie: `connect.sid=<id>` (роль `admin`/`editor`) | `204 No Content`, `401`, `403`, `404` | Видаляє статтю за ID. |
+```json
+{
+  "count": 3,
+  "filter": {},
+  "projection": {
+    "title": 1,
+    "category": 1,
+    "_id": 0
+  },
+  "items": [
+    { "title": "Node.js & Express MVC", "category": "Backend" },
+    { "title": "Passport.js Authentication", "category": "Security" },
+    { "title": "MongoDB Atlas Cloud", "category": "Database" }
+  ]
+}
+```
+
+### 2. Створення одного документа (`insertOne`)
+
+**Запит:**
+
+```bash
+curl -i -X POST http://localhost:3000/items/api/one \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Docker Compose", "description": "Оркестрація контейнерів", "category": "DevOps"}'
+```
+
+**Очікувана відповідь (`201 Created`):**
+
+```json
+{
+  "acknowledged": true,
+  "insertedId": "6b229700d6cf9bec071b1bb7",
+  "item": {
+    "_id": "6b229700d6cf9bec071b1bb7",
+    "title": "Docker Compose",
+    "description": "Оркестрація контейнерів",
+    "category": "DevOps",
+    "createdAt": "2026-12-16T13:49:52.000Z",
+    "updatedAt": "2026-12-16T13:49:52.000Z"
+  }
+}
+```
+
+### 3. Створення багатьох документів (`insertMany`)
+
+**Запит:**
+
+```bash
+curl -i -X POST http://localhost:3000/items/api/many \
+  -H "Content-Type: application/json" \
+  -d '[
+    {"title": "Redis", "description": "Кеш", "category": "DevOps"},
+    {"title": "Nginx", "description": "Проксі", "category": "DevOps"}
+  ]'
+```
+
+**Очікувана відповідь (`201 Created`):**
+
+```json
+{
+  "acknowledged": true,
+  "insertedCount": 2,
+  "insertedIds": {
+    "0": "6b22978ed6cf9bec071b1bb8",
+    "1": "6b22978ed6cf9bec071b1bb9"
+  }
+}
+```
+
+### 4. Оновлення одного документа (`updateOne`)
+
+**Запит:**
+
+```bash
+curl -i -X PATCH http://localhost:3000/items/api/one/6b229700d6cf9bec071b1bb7 \
+  -H "Content-Type: application/json" \
+  -d '{"category": "Cloud & DevOps"}'
+```
+
+**Очікувана відповідь (`200 OK`):**
+
+```json
+{
+  "acknowledged": true,
+  "matchedCount": 1,
+  "modifiedCount": 1
+}
+```
+
+### 5. Оновлення багатьох документів (`updateMany`)
+
+**Запит:**
+
+```bash
+curl -i -X PATCH http://localhost:3000/items/api/many \
+  -H "Content-Type: application/json" \
+  -d '{"filter": {"category": "DevOps"}, "update": {"category": "Infrastructure"}}'
+```
+
+**Очікувана відповідь (`200 OK`):**
+
+```json
+{
+  "acknowledged": true,
+  "matchedCount": 2,
+  "modifiedCount": 2
+}
+```
+
+### 6. Повна заміна одного документа (`replaceOne`)
+
+**Запит:**
+
+```bash
+curl -i -X PUT http://localhost:3000/items/api/one/6b229700d6cf9bec071b1bb7 \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Kubernetes", "description": "Оркестрація кластерів", "category": "Infrastructure"}'
+```
+
+**Очікувана відповідь (`200 OK`):**
+
+```json
+{
+  "acknowledged": true,
+  "matchedCount": 1,
+  "modifiedCount": 1,
+  "item": {
+    "_id": "6b229700d6cf9bec071b1bb7",
+    "title": "Kubernetes",
+    "description": "Оркестрація кластерів",
+    "category": "Infrastructure",
+    "createdAt": "2026-12-16T13:51:18.940Z",
+    "updatedAt": "2026-12-16T13:51:18.940Z"
+  }
+}
+```
+
+### 7. Видалення одного документа (`deleteOne`)
+
+**Запит:**
+
+```bash
+curl -i -X DELETE http://localhost:3000/items/api/one/6b229700d6cf9bec071b1bb7
+```
+
+**Очікувана відповідь (`200 OK`):**
+
+```json
+{
+  "acknowledged": true,
+  "deletedCount": 1
+}
+```
+
+### 8. Видалення багатьох документів (`deleteMany`)
+
+**Запит:**
+
+```bash
+curl -i -X DELETE http://localhost:3000/items/api/many \
+  -H "Content-Type: application/json" \
+  -d '{"filter": {"category": "Infrastructure"}}'
+```
+
+**Очікувана відповідь (`200 OK`):**
+
+```json
+{
+  "acknowledged": true,
+  "deletedCount": 2
+}
+```
+
+---
+
+## Інші маршрути сервера (Авторизація, Тема, PUG та EJS)
+
+| Група маршрутів | Ендпоінти | Опис |
+|---|---|---|
+| Загальні та тема | `GET /`, `GET /protected`, `GET /theme`, `POST /theme` | Кореневий маршрут із логуванням, захищений маршрут (`isAuthenticated`) та збереження теми (`light`/`dark`) у cookies. |
+| Автентифікація (`/auth`) | `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/profile` | Реєстрація, вхід за `email`/`password` через Passport LocalStrategy, завершення сесії та перегляд профілю. |
+| Користувачі (`/users`) | `GET /users`, `GET /users/:userId`, `POST /users`, `PUT /users/:userId`, `DELETE /users/:userId` | Рендеринг PUG-шаблонів та захищені операції CRUD для користувачів. |
+| Статті (`/articles`) | `GET /articles`, `GET /articles/:articleId`, `POST /articles`, `PUT /articles/:articleId`, `DELETE /articles/:articleId` | Рендеринг EJS-шаблонів та захищені операції CRUD з перевіркою ролі (`admin` / `editor`). |

@@ -7,6 +7,7 @@ import userRoutes from './user.routes.mjs'
 import articleRoutes from './article.routes.mjs'
 import themeRoutes from './theme.routes.mjs'
 import authRoutes from './auth.routes.mjs'
+import itemRoutes from './item.routes.mjs'
 
 const router = new Router()
 
@@ -17,5 +18,6 @@ router.use('/auth', authRoutes)
 router.use('/theme', themeRoutes)
 router.use('/users', userRoutes)
 router.use('/articles', articleRoutes)
+router.use('/items', itemRoutes)
 
 export default router

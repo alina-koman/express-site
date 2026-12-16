@@ -7,6 +7,8 @@ import cookieParser from 'cookie-parser'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import passport from './config/passport.mjs'
+import { connectDB } from './config/db.mjs'
+import { seedInitialItems } from './models/item.model.mjs'
 import router from './routes/index.mjs'
 import { notFoundHandler, errorHandler } from './middlewares/error.middleware.mjs'
 
@@ -16,7 +18,6 @@ const validateSecret = (secret, name) => {
     }
 }
 
-validateSecret(process.env.JWT_SECRET, 'JWT_SECRET')
 validateSecret(process.env.SESSION_SECRET, 'SESSION_SECRET')
 
 const __filename = fileURLToPath(import.meta.url)
@@ -59,12 +60,15 @@ app.use(
 )
 
 app.use(passport.initialize())
-app.use(passport.session)
+app.use(passport.session())
 
 app.use(router)
 
 app.use(notFoundHandler)
 app.use(errorHandler)
+
+await connectDB()
+await seedInitialItems()
 
 const server = app.listen(PORT, () => {
     console.log(`Listening on port ${PORT}`)

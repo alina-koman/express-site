@@ -1,5 +1,5 @@
 const ALLOWED_THEMES = ['light', 'dark'];
-const ALLOWED_REDIRECTS = ['/users', '/articles', '/'];
+const ALLOWED_REDIRECTS = ['/users', '/articles', '/items', '/'];
 
 export const setTheme = (req, res) => {
     const theme = req.body?.theme || req.query?.theme;

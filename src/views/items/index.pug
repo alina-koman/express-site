@@ -1,0 +1,31 @@
+doctype html
+html(lang="uk")
+    head
+        meta(charset="UTF-8")
+        meta(name="viewport", content="width=device-width, initial-scale=1.0")
+        title Дані з MongoDB Atlas
+        link(rel="icon", href="/favicon.ico")
+        link(rel="stylesheet", href="/css/styles.css")
+    body(class=theme)
+        .container
+            header.header
+                h1 Дані з MongoDB Atlas
+                nav.nav
+                    a(href="/users") Користувачі (PUG)
+                    |  |
+                    a(href="/articles") Статті (EJS)
+                    |  |
+                    if theme === 'dark'
+                        a.theme-switch(href="/theme?theme=light&redirect=/items") Світла тема
+                    else
+                        a.theme-switch(href="/theme?theme=dark&redirect=/items") Темна тема
+
+            if items && items.length
+                ul.list
+                    each item in items
+                        li.card
+                            h2= item.title
+                            p= item.description
+                            small Категорія: #{item.category} | ID: #{item._id}
+            else
+                p У колекції MongoDB Atlas поки немає записів.

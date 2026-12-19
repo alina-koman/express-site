@@ -2,10 +2,43 @@ import mongoose from 'mongoose';
 import { Item } from '../models/item.model.mjs';
 
 const ALLOWED_FIELDS = new Set(['_id', 'title', 'description', 'category', 'createdAt', 'updatedAt']);
+const FILTERABLE_FIELDS = new Set(['title', 'description', 'category']);
 
 const parseObjectId = (id) => {
     if (!mongoose.Types.ObjectId.isValid(id)) return null;
     return new mongoose.Types.ObjectId(id);
+};
+
+const buildMutationFilter = (rawFilter) => {
+    if (!rawFilter || typeof rawFilter !== 'object' || Array.isArray(rawFilter)) {
+        return { error: 'Bad Request: Non-empty filter object is required' };
+    }
+
+    const keys = Object.keys(rawFilter);
+    if (keys.length === 0) {
+        return { error: 'Bad Request: Non-empty filter object is required' };
+    }
+
+    const safeFilter = {};
+
+    for (const key of keys) {
+        if (!FILTERABLE_FIELDS.has(key)) {
+            return {
+                error: `Bad Request: Filter field "${key}" is not allowed. Allowed fields: title, description, category`,
+            };
+        }
+
+        const value = rawFilter[key];
+        if (typeof value !== 'string' || value.trim() === '') {
+            return {
+                error: `Bad Request: Filter value for "${key}" must be a non-empty string`,
+            };
+        }
+
+        safeFilter[key] = value.trim();
+    }
+
+    return { filter: safeFilter };
 };
 
 const buildProjection = (query) => {
@@ -32,7 +65,7 @@ const buildProjection = (query) => {
         const excluded = query.exclude
             .split(',')
             .map((f) => f.trim())
-            .filter((f) => ALLOWED_FIELDS.has(f) && f !== '_id');
+            .filter((f) => ALLOWED_FIELDS.has(f));
 
         excluded.forEach((field) => {
             projection[field] = 0;
@@ -90,8 +123,11 @@ export const findItems = async (req, res, next) => {
 
 export const insertOneItem = async (req, res, next) => {
     try {
-        const { title, description, category } = req.body || {};
+        if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+            return res.status(400).json({ error: 'Bad Request: Request body must be a JSON object' });
+        }
 
+        const { title, description, category } = req.body;
         const doc = new Item({ title, description, category });
         await doc.validate();
 
@@ -112,7 +148,7 @@ export const insertOneItem = async (req, res, next) => {
             item: { _id: result.insertedId, ...payload },
         });
     } catch (err) {
-        if (err.name === 'ValidationError') {
+        if (err.name === 'ValidationError' || err.name === 'CastError') {
             return res.status(400).json({ error: err.message });
         }
         next(err);
@@ -125,14 +161,21 @@ export const insertManyItems = async (req, res, next) => {
 
         if (!Array.isArray(rawItems) || rawItems.length === 0) {
             return res.status(400).json({
-                error: 'Bad Request: Provide a non-empty array of items in body or body.items',
+                error: 'Bad Request: Provide a non-empty array of item objects in body or body.items',
             });
         }
 
         const now = new Date();
         const validatedDocs = [];
 
-        for (const raw of rawItems) {
+        for (let i = 0; i < rawItems.length; i += 1) {
+            const raw = rawItems[i];
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+                return res.status(400).json({
+                    error: `Bad Request: Element at index ${i} must be a valid item object`,
+                });
+            }
+
             const doc = new Item(raw);
             await doc.validate();
             validatedDocs.push({
@@ -152,7 +195,7 @@ export const insertManyItems = async (req, res, next) => {
             insertedIds: result.insertedIds,
         });
     } catch (err) {
-        if (err.name === 'ValidationError') {
+        if (err.name === 'ValidationError' || err.name === 'CastError') {
             return res.status(400).json({ error: err.message });
         }
         next(err);
@@ -197,10 +240,11 @@ export const updateOneItem = async (req, res, next) => {
 
 export const updateManyItems = async (req, res, next) => {
     try {
-        const { filter, update } = req.body || {};
+        const { filter: rawFilter, update } = req.body || {};
 
-        if (!filter || typeof filter !== 'object' || Array.isArray(filter) || Object.keys(filter).length === 0) {
-            return res.status(400).json({ error: 'Bad Request: Non-empty filter object is required' });
+        const { filter, error } = buildMutationFilter(rawFilter);
+        if (error) {
+            return res.status(400).json({ error });
         }
 
         if (!update || typeof update !== 'object' || Array.isArray(update)) {
@@ -241,7 +285,11 @@ export const replaceOneItem = async (req, res, next) => {
             return res.status(400).json({ error: 'Bad Request: Invalid MongoDB ObjectId' });
         }
 
-        const { title, description, category } = req.body || {};
+        if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+            return res.status(400).json({ error: 'Bad Request: Request body must be a JSON object' });
+        }
+
+        const { title, description, category } = req.body;
         const doc = new Item({ title, description, category });
         await doc.validate();
 
@@ -267,7 +315,7 @@ export const replaceOneItem = async (req, res, next) => {
             item: { _id: objectId, ...replacement },
         });
     } catch (err) {
-        if (err.name === 'ValidationError') {
+        if (err.name === 'ValidationError' || err.name === 'CastError') {
             return res.status(400).json({ error: err.message });
         }
         next(err);
@@ -298,12 +346,11 @@ export const deleteOneItem = async (req, res, next) => {
 
 export const deleteManyItems = async (req, res, next) => {
     try {
-        const { filter } = req.body || {};
+        const { filter: rawFilter } = req.body || {};
 
-        if (!filter || typeof filter !== 'object' || Array.isArray(filter) || Object.keys(filter).length === 0) {
-            return res.status(400).json({
-                error: 'Bad Request: Non-empty filter object is required to prevent accidental collection wipe',
-            });
+        const { filter, error } = buildMutationFilter(rawFilter);
+        if (error) {
+            return res.status(400).json({ error });
         }
 
         const result = await Item.collection.deleteMany(filter);

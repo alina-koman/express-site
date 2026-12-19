@@ -33,9 +33,15 @@ html(lang="uk")
                             if item.description
                                 p= item.description
                             small
+                                - const meta = [];
                                 if item.category
-                                    | Категорія: #{item.category}
+                                    - meta.push(`Категорія: ${item.category}`);
                                 if item._id
-                                    |  | ID: #{item._id}
+                                    - meta.push(`ID: ${item._id}`);
+                                if item.createdAt
+                                    - meta.push(`Створено: ${new Date(item.createdAt).toLocaleString('uk-UA')}`);
+                                if item.updatedAt
+                                    - meta.push(`Оновлено: ${new Date(item.updatedAt).toLocaleString('uk-UA')}`);
+                                = meta.join(' | ')
             else
                 p У колекції MongoDB Atlas поки немає записів.

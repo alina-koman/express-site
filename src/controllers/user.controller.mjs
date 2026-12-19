@@ -15,7 +15,7 @@ export const createUser =(req, res) => {
     const trimmedName = name.trim()
     users.set(id, {'name': trimmedName})
 
-    res.status(201).send(`User created: ${id} - ${trimmedName}`)
+    res.status(201).type('text/plain').send(`User created: ${id} - ${trimmedName}`)
 }
 
 export const getUserById = (req, res) => {
@@ -40,7 +40,7 @@ export const updateUser = (req, res) => {
     const trimmedName = name.trim()
     users.set(userId, {'name': trimmedName})
 
-    res.status(200).send(`User updated: ${userId} - ${trimmedName}`)
+    res.status(200).type('text/plain').send(`User updated: ${userId} - ${trimmedName}`)
 }
 
 export const deleteUser = (req, res) => {

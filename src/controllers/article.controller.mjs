@@ -17,7 +17,7 @@ export const createArticle = (req, res) => {
     const trimmedTitle = title.trim()
     articles.set(id, {'title': trimmedTitle})
 
-    res.status(201).send(`Article created: ${id} - ${trimmedTitle}`)
+    res.status(201).type('text/plain').send(`Article created: ${id} - ${trimmedTitle}`)
 }
 
 export const getArticleById = (req, res) => {
@@ -41,7 +41,7 @@ export const updateArticle = (req, res) => {
     const trimmedTitle = title.trim()
     articles.set(articleId, {'title': trimmedTitle})
 
-    res.status(200).send(`Article updated: ${articleId} - ${trimmedTitle}`)
+    res.status(200).type('text/plain').send(`Article updated: ${articleId} - ${trimmedTitle}`)
 }
 
 export const deleteArticle = (req, res) => {

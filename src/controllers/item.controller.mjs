@@ -363,3 +363,137 @@ export const deleteManyItems = async (req, res, next) => {
         next(err);
     }
 };
+
+export const streamItemsWithCursor = async (req, res, next) => {
+    let cursor = null
+
+    try {
+        const filter = {}
+        if (typeof req.query.category === 'string' && req.query.category.trim() !== '') {
+            filter.category = req.query.category.trim();
+        }
+
+        const parsedBatchSize = Number.parseInt(req.query.batchSize, 10);
+        const batchSize = Number.isInteger(parsedBatchSize) && parsedBatchSize > 0 && parsedBatchSize <= 1000
+        ? parsedBatchSize
+            : 100
+
+        const projection = buildProjection(req.query)
+
+        cursor = Item.collection
+            .find(filter, { projection })
+            .sort({ createdAt: -1 })
+            .batchSize(batchSize);
+
+        req.on('close', () => {
+            if (cursor) {
+                cursor.close().catch(() => {});
+            }
+        });
+
+        res.status(200);
+        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+        res.setHeader('X-Cursor-Batch-Size', String(batchSize));
+
+        // Потоково перебираємо документи по одному через асинхронний ітератор курсора (for await...of)
+        // У пам'яті сервера одночасно перебуває лише поточний батч, а не вся колекція
+        for await (const doc of cursor) {
+            res.write(`${JSON.stringify(doc)}\n`);
+        }
+
+    res.end()
+    } catch (err) {
+        if (!res.headersSent) {
+            return next(err)
+        }
+    } finally {
+        if (cursor) {
+            await cursor.close().catch(() => {});
+        }
+    }
+}
+
+export const getItemsStats = async (req, res, next) => {
+    try {
+        const matchStage = {};
+        if (typeof req.query.category === 'string' && req.query.category.trim() !== '') {
+            matchStage.category = req.query.category.trim();
+        }
+
+        const pipeline = [
+            ...(Object.keys(matchStage).length > 0 ? [{ $match: matchStage }] : []),
+            {
+                $facet: {
+                    overview: [
+                        {
+                            $group: {
+                                _id: null,
+                                totalItems: { $sum: 1 },
+                                uniqueCategoriesSet: { $addToSet: '$category' },
+                                avgTitleLength: { $avg: { $strLenCP: { $ifNull: ['$title', ''] } } },
+                                avgDescriptionLength: { $avg: { $strLenCP: { $ifNull: ['$description', ''] } } },
+                                totalDescriptionChars: { $sum: { $strLenCP: { $ifNull: ['$description', ''] } } },
+                                oldestCreatedAt: { $min: '$createdAt' },
+                                newestCreatedAt: { $max: '$createdAt' },
+                            },
+                        },
+                        {
+                            $project: {
+                                _id: 0,
+                                totalItems: 1,
+                                uniqueCategoriesCount: { $size: '$uniqueCategoriesSet' },
+                                uniqueCategories: '$uniqueCategoriesSet',
+                                avgTitleLength: { $round: ['$avgTitleLength', 2] },
+                                avgDescriptionLength: { $round: ['$avgDescriptionLength', 2] },
+                                totalDescriptionChars: 1,
+                                oldestCreatedAt: 1,
+                                newestCreatedAt: 1,
+                            },
+                        },
+                    ],
+                    byCategory: [
+                        {
+                            $group: {
+                                _id: '$category',
+                                count: { $sum: 1 },
+                                avgTitleLength: { $avg: { $strLenCP: { $ifNull: ['$title', ''] } } },
+                                avgDescriptionLength: { $avg: { $strLenCP: { $ifNull: ['$description', ''] } } },
+                            },
+                        },
+                        {
+                            $project: {
+                                _id: 0,
+                                category: '$_id',
+                                count: 1,
+                                avgTitleLength: { $round: ['$avgTitleLength', 2] },
+                                avgDescriptionLength: { $round: ['$avgDescriptionLength', 2] },
+                            },
+                        },
+                        { $sort: { count: -1, category: 1 } },
+                    ],
+                },
+            },
+        ];
+
+        const [result] = await Item.collection.aggregate(pipeline).toArray();
+
+        const overview = result?.overview?.[0] || {
+            totalItems: 0,
+            uniqueCategoriesCount: 0,
+            uniqueCategories: [],
+            avgTitleLength: 0,
+            avgDescriptionLength: 0,
+            totalDescriptionChars: 0,
+            oldestCreatedAt: null,
+            newestCreatedAt: null,
+        };
+
+        res.status(200).json({
+            filter: matchStage,
+            overview,
+            byCategory: result?.byCategory || [],
+        });
+    } catch (err) {
+        next(err);
+    }
+};

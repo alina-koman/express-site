@@ -2,6 +2,8 @@ import { Router } from 'express'
 import {
     getItems,
     findItems,
+    streamItemsWithCursor,
+    getItemsStats,
     insertOneItem,
     insertManyItems,
     updateOneItem,
@@ -15,6 +17,8 @@ const router = new Router()
 
 router.get('/', getItems)
 router.get('/api', findItems)
+router.get('/api/cursor', streamItemsWithCursor)
+router.get('/api/stats', getItemsStats)
 
 router.post('/api/one', insertOneItem)
 router.post('/api/many', insertManyItems)

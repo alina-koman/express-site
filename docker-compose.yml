@@ -1,0 +1,29 @@
+services:
+  app:
+    build: .
+    container_name: express-site-app
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - NODE_ENV=development
+      - SESSION_SECRET=docker_dev_session_secret_key
+      - ROLE_SECRET=super_secret_role_invite_key
+      - COOKIE_SECURE=false
+      - MONGODB_URI=mongodb://mongo:27017/express_site
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      - mongo
+
+  mongo:
+    image: mongo:latest
+    container_name: express-site-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+volumes:
+  mongo_data:

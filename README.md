@@ -33,6 +33,7 @@
 - **Database & ODM:** MongoDB Atlas, `mongoose` (`^9.x`)
 - **Authentication & Sessions:** `passport`, `passport-local`, `express-session`, `bcryptjs`, `cookie-parser`, `dotenv`
 - **Template Engines:** `pug`, `ejs`
+- **Контейнеризація:** Docker, Docker Compose
 
 ---
 
@@ -84,6 +85,8 @@ express-site/
 │   └── server.mjs                     # Точка входу, Express, MongoDB Atlas, session, passport, views
 ├── .env.example
 ├── .gitignore
+├── Dockerfile                         # Образ Express-додатку
+├── docker-compose.yml                 # Сервіси app та mongo
 ├── package.json
 └── README.md
 ```
@@ -134,6 +137,40 @@ express-site/
 
 ---
 
+## Розгортання та запуск у Docker (Docker Compose)
+
+Проєкт містить **`Dockerfile`** (на базі образу `node:lts`, робоча директорія `/app`, порт `3000`) та **`docker-compose.yml`**, який піднімає Express-додаток у зв'язці з офіційним контейнером бази даних **`mongo`**. У цьому режимі замість MongoDB Atlas використовується локальна база в контейнері.
+
+### Запуск контейнерів
+
+1. Переконайтеся, що на порті `3000` не запущено локальний екземпляр сервера, після чого виконайте у корені проєкту:
+
+   ```bash
+   docker-compose up --build
+   ```
+
+   (або `docker compose up --build`)
+
+2. Сервіс `app` автоматично підключиться до контейнера бази даних за адресою `MONGODB_URI=mongodb://mongo:27017/express_site` (завдяки `depends_on` та спільній мережі Docker Compose).
+
+### Тестування та перевірка hot-reload через Volumes
+
+1. Перевірка вітального повідомлення та роботи з MongoDB:
+  - Відкрийте у браузері `http://localhost:3000` — відобразиться вітальна відповідь сервера.
+  - Відкрийте `http://localhost:3000/items` або виконайте `curl -i "http://localhost:3000/items/api"` — сервер поверне документи з MongoDB у контейнері.
+
+2. Перевірка синхронізації коду (`volumes`):
+  - Відредагуйте текст відповіді у `src/controllers/root.controller.mjs` і збережіть файл (`Ctrl + S`).
+  - Завдяки змонтованому volume `.:/app` та прапорцю `node --watch` сервер усередині контейнера автоматично перезапуститься, і оновлений текст одразу з'явиться на `http://localhost:3000` без перебудови чи перезапуску контейнера.
+
+3. Зупинка контейнерів:
+
+   ```bash
+   docker-compose down
+   ```
+
+---
+
 ## Оптимізація роботи з великими даними: Курсори та Агрегація
 
 ### 1. Потокове читання через курсор із механізмом Backpressure (`GET /items/api/cursor`)
@@ -146,9 +183,9 @@ express-site/
 
 ```javascript
 cursor = Item.collection
-  .find(filter, { projection })
-  .sort({ createdAt: -1 })
-  .batchSize(batchSize);
+        .find(filter, { projection })
+        .sort({ createdAt: -1 })
+        .batchSize(batchSize);
 ```
 
 - Перебір документів виконується через асинхронний ітератор `for await (const doc of cursor)`. Драйвер MongoDB підвантажує документи порціями по `batchSize` записів (за замовчуванням `100`, налаштовується через query-параметр `?batchSize=1..1000`), а сервер одразу відправляє кожен документ у потік відповіді у форматі NDJSON (`Content-Type: application/x-ndjson`, `Transfer-Encoding: chunked`).

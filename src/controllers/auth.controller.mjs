@@ -3,38 +3,49 @@ import bcrypt from 'bcryptjs';
 import passport from '../config/passport.mjs';
 import { authUsers } from '../models/user.model.mjs';
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_REGEX = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const ALLOWED_ROLES = new Set(['user', 'editor', 'admin']);
 
 export const register = async (req, res, next) => {
     try {
-        const { email, password } = req.body || {};
-
-        if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
-            return res.status(400).send('Bad Request: Valid email address is required');
-        }
+        const { email, password, role, roleSecret } = req.body || {};
 
         if (typeof password !== 'string' || password.trim().length < 6) {
-            return res.status(400).send('Bad Request: Password must be a string with at least 6 characters');
+            return res.status(400).type('text/plain').send('Bad Request: Password must be a string with at least 6 characters');
         }
 
-        const normalizedEmail = email.trim().toLowerCase();
+        const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+        if (!EMAIL_REGEX.test(normalizedEmail)) {
+            return res.status(400).json({ error: 'Bad Request: Invalid email format' });
+        }
+
+        let assignedRole = 'user';
+        if (role && role !== 'user') {
+            if (!ALLOWED_ROLES.has(role)) {
+                return res.status(400).json({ error: 'Bad Request: Unsupported role' });
+            }
+            if (!process.env.ROLE_SECRET || roleSecret !== process.env.ROLE_SECRET) {
+                return res.status(403).json({ error: 'Forbidden: Invalid roleSecret for privileged role' });
+            }
+            assignedRole = role;
+        }
 
         if (authUsers.has(normalizedEmail)) {
-            return res.status(409).send('Conflict: User with this email already exists');
+            return res.status(409).type('text/plain').send('Conflict: User with this email already exists');
         }
 
         const passwordHash = await bcrypt.hash(password, 10);
 
         // Повторна перевірка після асинхронного хешування для захисту від race condition
         if (authUsers.has(normalizedEmail)) {
-            return res.status(409).send('Conflict: User with this email already exists');
+            return res.status(409).type('text/plain').send('Conflict: User with this email already exists');
         }
 
         const newUser = {
             id: crypto.randomUUID(),
             email: normalizedEmail,
             passwordHash,
-            role: 'user',
+            role: assignedRole,
         };
 
         authUsers.set(normalizedEmail, newUser);
@@ -44,7 +55,7 @@ export const register = async (req, res, next) => {
             if (err) {
                 return next(err);
             }
-            return res.status(201).send(`User ${normalizedEmail} registered and logged in successfully`);
+            return res.status(201).type('text/plain').send(`User ${normalizedEmail} registered and logged in successfully`);
         });
     } catch (err) {
         next(err);
@@ -55,11 +66,11 @@ export const login = (req, res, next) => {
     const { email, password } = req.body || {};
 
     if (typeof email !== 'string' || email.trim().length === 0) {
-        return res.status(400).send('Bad Request: Email is required');
+        return res.status(400).type('text/plain').send('Bad Request: Email is required');
     }
 
     if (typeof password !== 'string' || password.length === 0) {
-        return res.status(400).send('Bad Request: Password is required');
+        return res.status(400).type('text/plain').send('Bad Request: Password is required');
     }
 
     passport.authenticate('local', (err, user, info) => {
@@ -68,14 +79,14 @@ export const login = (req, res, next) => {
         }
 
         if (!user) {
-            return res.status(401).send(`Unauthorized: ${info?.message || 'Invalid email or password'}`);
+            return res.status(401).type('text/plain').send(`Unauthorized: ${info?.message || 'Invalid email or password'}`);
         }
 
         req.login(user, (loginErr) => {
             if (loginErr) {
                 return next(loginErr);
             }
-            return res.status(200).send(`Logged in as ${user.email}`);
+            return res.status(200).type('text/plain').send(`Logged in as ${user.email}`);
         });
     })(req, res, next);
 };
@@ -92,19 +103,19 @@ export const logout = (req, res, next) => {
                     return next(destroyErr);
                 }
                 res.clearCookie('connect.sid');
-                return res.status(200).send('Logged out successfully');
+                return res.status(200).type('text/plain').send('Logged out successfully');
             });
         } else {
             res.clearCookie('connect.sid');
-            return res.status(200).send('Logged out successfully');
+            return res.status(200).type('text/plain').send('Logged out successfully');
         }
     });
 };
 
 export const getProfile = (req, res) => {
-    return res.status(200).send(`Authenticated user: ${req.user.email} (role: ${req.user.role})`);
+    return res.status(200).type('text/plain').send(`Authenticated user: ${req.user.email} (role: ${req.user.role})`);
 };
 
 export const getProtected = (req, res) => {
-    return res.status(200).send(`Welcome to the protected route, ${req.user.email}!`);
+    return res.status(200).type('text/plain').send(`Welcome to the protected route, ${req.user.email}!`);
 };

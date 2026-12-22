@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import mongoose from 'mongoose';
 import { Item } from '../models/item.model.mjs';
 
@@ -293,20 +294,25 @@ export const replaceOneItem = async (req, res, next) => {
         const doc = new Item({ title, description, category });
         await doc.validate();
 
+        const existing = await Item.collection.findOne(
+            { _id: objectId },
+            { projection: { createdAt: 1 } }
+        );
+
+        if (!existing) {
+            return res.status(404).json({ error: 'Not Found: Item with given ID does not exist' });
+        }
+
         const now = new Date();
         const replacement = {
             title: doc.title,
             description: doc.description,
             category: doc.category,
-            createdAt: now,
+            createdAt: existing.createdAt || now,
             updatedAt: now,
         };
 
         const result = await Item.collection.replaceOne({ _id: objectId }, replacement);
-
-        if (result.matchedCount === 0) {
-            return res.status(404).json({ error: 'Not Found: Item with given ID does not exist' });
-        }
 
         res.status(200).json({
             acknowledged: result.acknowledged,
@@ -364,55 +370,80 @@ export const deleteManyItems = async (req, res, next) => {
     }
 };
 
+// Потокове читання через курсор MongoDB із підтримкою backpressure (res.write + drain)
 export const streamItemsWithCursor = async (req, res, next) => {
-    let cursor = null
+    let cursor = null;
+    let clientClosed = false;
+
+    const handleClose = () => {
+        if (!res.writableEnded) {
+            clientClosed = true;
+            if (cursor) {
+                cursor.close().catch(() => {});
+            }
+        }
+    };
+
+    res.on('close', handleClose);
 
     try {
-        const filter = {}
+        const filter = {};
         if (typeof req.query.category === 'string' && req.query.category.trim() !== '') {
             filter.category = req.query.category.trim();
         }
 
         const parsedBatchSize = Number.parseInt(req.query.batchSize, 10);
-        const batchSize = Number.isInteger(parsedBatchSize) && parsedBatchSize > 0 && parsedBatchSize <= 1000
-        ? parsedBatchSize
-            : 100
+        const batchSize =
+            Number.isInteger(parsedBatchSize) && parsedBatchSize > 0 && parsedBatchSize <= 1000
+                ? parsedBatchSize
+                : 100;
 
-        const projection = buildProjection(req.query)
+        const projection = buildProjection(req.query);
 
         cursor = Item.collection
             .find(filter, { projection })
             .sort({ createdAt: -1 })
             .batchSize(batchSize);
 
-        req.on('close', () => {
-            if (cursor) {
-                cursor.close().catch(() => {});
-            }
-        });
-
         res.status(200);
         res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
         res.setHeader('X-Cursor-Batch-Size', String(batchSize));
 
-        // Потоково перебираємо документи по одному через асинхронний ітератор курсора (for await...of)
-        // У пам'яті сервера одночасно перебуває лише поточний батч, а не вся колекція
         for await (const doc of cursor) {
-            res.write(`${JSON.stringify(doc)}\n`);
+            if (clientClosed || res.destroyed) {
+                break;
+            }
+
+            const chunk = `${JSON.stringify(doc)}\n`;
+            const canContinue = res.write(chunk);
+
+            // Враховуємо backpressure: якщо буфер відповіді заповнений, чекаємо на подію drain
+            if (!canContinue && !clientClosed && !res.destroyed) {
+                await once(res, 'drain');
+            }
         }
 
-    res.end()
+        if (!res.writableEnded && !res.destroyed) {
+            res.end();
+        }
     } catch (err) {
         if (!res.headersSent) {
-            return next(err)
+            return next(err);
+        }
+
+        if (!res.writableEnded && !res.destroyed) {
+            res.write(`${JSON.stringify({ error: 'Stream interrupted due to database error' })}\n`);
+            res.end();
         }
     } finally {
+        res.off('close', handleClose);
         if (cursor) {
             await cursor.close().catch(() => {});
         }
     }
-}
+};
 
+// Агрегаційний запит для статистичної аналітики колекції items
 export const getItemsStats = async (req, res, next) => {
     try {
         const matchStage = {};

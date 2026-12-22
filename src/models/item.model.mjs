@@ -1,51 +1,63 @@
-import mongoose, {model} from 'mongoose'
+import mongoose from 'mongoose';
 
-export const ItemSchema = new mongoose.Schema(
+const itemSchema = new mongoose.Schema(
     {
         title: {
             type: String,
-            required: true,
+            required: [true, 'Title is required'],
             trim: true,
         },
         description: {
             type: String,
-            required: true,
+            required: [true, 'Description is required'],
             trim: true,
         },
         category: {
             type: String,
-            default: 'General',
             trim: true,
+            default: 'General',
         },
     },
     {
         timestamps: true,
+        collection: 'items',
     }
-)
+);
 
-export const Item = mongoose.model('Item', ItemSchema)
+export const Item = mongoose.model('Item', itemSchema);
 
 export const seedInitialItems = async () => {
-    const count = await Item.countDocuments()
+    const metaCollection = mongoose.connection.db.collection('app_metadata');
+    const seedMarker = await metaCollection.findOne({ _id: 'items_seeded' });
 
+    if (seedMarker?.seeded) {
+        return;
+    }
+
+    const count = await Item.estimatedDocumentCount();
     if (count === 0) {
         await Item.insertMany([
             {
                 title: 'Node.js & Express MVC',
-                description: 'Модульна архітектура вебсервера з розділенням моделей, контролерів та маршрутів.',
+                description: 'Модульна архітектура вебсервера з розділенням на контролери, маршрути та представлення.',
                 category: 'Backend',
             },
             {
-                title: 'Passport.js Authentication',
-                description: 'Сесійна автентифікація користувачів за допомогою локальної стратегії та express-session.',
-                category: 'Security',
+                title: 'MongoDB Atlas Cloud',
+                description: 'Підключення хмарної бази даних через Mongoose та рендеринг документів у PUG.',
+                category: 'Database',
             },
             {
-                title: 'MongoDB Atlas Cloud',
-                description: 'Хмарна документо-орієнтована база даних, інтегрована через Mongoose ODM.',
-                category: 'Database',
-            }
-        ])
-        console.log('Initial items seeded to MongoDB Atlas')
+                title: 'Passport.js Authentication',
+                description: 'Локальна стратегія автентифікації за email і паролем із сесіями в cookies.',
+                category: 'Security',
+            },
+        ]);
     }
-}
+
+    await metaCollection.updateOne(
+        { _id: 'items_seeded' },
+        { $set: { seeded: true, seededAt: new Date() } },
+        { upsert: true }
+    );
+};

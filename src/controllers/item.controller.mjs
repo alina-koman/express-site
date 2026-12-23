@@ -370,14 +370,13 @@ export const deleteManyItems = async (req, res, next) => {
     }
 };
 
-// Потокове читання через курсор MongoDB із підтримкою backpressure (res.write + drain)
 export const streamItemsWithCursor = async (req, res, next) => {
     let cursor = null;
-    let clientClosed = false;
+    const abortController = new AbortController();
 
     const handleClose = () => {
         if (!res.writableEnded) {
-            clientClosed = true;
+            abortController.abort();
             if (cursor) {
                 cursor.close().catch(() => {});
             }
@@ -410,16 +409,22 @@ export const streamItemsWithCursor = async (req, res, next) => {
         res.setHeader('X-Cursor-Batch-Size', String(batchSize));
 
         for await (const doc of cursor) {
-            if (clientClosed || res.destroyed) {
+            if (abortController.signal.aborted || res.destroyed) {
                 break;
             }
 
             const chunk = `${JSON.stringify(doc)}\n`;
             const canContinue = res.write(chunk);
 
-            // Враховуємо backpressure: якщо буфер відповіді заповнений, чекаємо на подію drain
-            if (!canContinue && !clientClosed && !res.destroyed) {
-                await once(res, 'drain');
+            if (!canContinue && !abortController.signal.aborted && !res.destroyed) {
+                try {
+                    await once(res, 'drain', { signal: abortController.signal });
+                } catch (drainErr) {
+                    if (drainErr.name === 'AbortError') {
+                        break;
+                    }
+                    throw drainErr;
+                }
             }
         }
 

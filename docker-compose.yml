@@ -5,12 +5,12 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - PORT=3000
-      - NODE_ENV=development
-      - SESSION_SECRET=docker_dev_session_secret_key
-      - ROLE_SECRET=super_secret_role_invite_key
-      - COOKIE_SECURE=false
-      - MONGODB_URI=mongodb://mongo:27017/express_site
+      - PORT=${PORT:-3000}
+      - NODE_ENV=${NODE_ENV:-development}
+      - SESSION_SECRET=${SESSION_SECRET:-docker_dev_session_secret_key}
+      - ROLE_SECRET=${ROLE_SECRET:-docker_dev_role_secret_key}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - MONGODB_URI=${MONGODB_URI:-mongodb://mongo:27017/express_site}
     volumes:
       - .:/app
       - /app/node_modules
@@ -21,7 +21,7 @@ services:
     image: mongo:latest
     container_name: express-site-mongo
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo_data:/data/db
 

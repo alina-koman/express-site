@@ -84,10 +84,10 @@ export const getItems = async (req, res, next) => {
         }
 
         const projection = buildProjection(req.query);
-        const items = await Item.collection
-            .find(filter, { projection })
+        const items = await Item.find(filter)
+            .select(projection)
             .sort({ createdAt: -1 })
-            .toArray();
+            .lean()
 
         res.status(200).render('items/index.pug', { items });
     } catch (err) {
@@ -106,10 +106,10 @@ export const findItems = async (req, res, next) => {
         }
 
         const projection = buildProjection(req.query);
-        const items = await Item.collection
-            .find(filter, { projection })
+        const items = await Item.find(filter)
+            .select(projection)
             .sort({ createdAt: -1 })
-            .toArray();
+            .lean()
 
         res.status(200).json({
             count: items.length,
@@ -129,24 +129,11 @@ export const insertOneItem = async (req, res, next) => {
         }
 
         const { title, description, category } = req.body;
-        const doc = new Item({ title, description, category });
-        await doc.validate();
-
-        const now = new Date();
-        const payload = {
-            title: doc.title,
-            description: doc.description,
-            category: doc.category,
-            createdAt: now,
-            updatedAt: now,
-        };
-
-        const result = await Item.collection.insertOne(payload);
+        const createdItem = await Item.create({ title, description, category })
 
         res.status(201).json({
-            acknowledged: result.acknowledged,
-            insertedId: result.insertedId,
-            item: { _id: result.insertedId, ...payload },
+            insertedId: createdItem._id,
+            item: createdItem,
         });
     } catch (err) {
         if (err.name === 'ValidationError' || err.name === 'CastError') {
@@ -166,9 +153,6 @@ export const insertManyItems = async (req, res, next) => {
             });
         }
 
-        const now = new Date();
-        const validatedDocs = [];
-
         for (let i = 0; i < rawItems.length; i += 1) {
             const raw = rawItems[i];
             if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -176,24 +160,14 @@ export const insertManyItems = async (req, res, next) => {
                     error: `Bad Request: Element at index ${i} must be a valid item object`,
                 });
             }
-
-            const doc = new Item(raw);
-            await doc.validate();
-            validatedDocs.push({
-                title: doc.title,
-                description: doc.description,
-                category: doc.category,
-                createdAt: now,
-                updatedAt: now,
-            });
         }
 
-        const result = await Item.collection.insertMany(validatedDocs);
+        const insertedDocs = await Item.insertMany(rawItems);
 
         res.status(201).json({
-            acknowledged: result.acknowledged,
-            insertedCount: result.insertedCount,
-            insertedIds: result.insertedIds,
+            acknowledged: true,
+            insertedCount: insertedDocs.length,
+            insertedIds: insertedDocs.map((doc) => doc._id)
         });
     } catch (err) {
         if (err.name === 'ValidationError' || err.name === 'CastError') {
@@ -223,7 +197,11 @@ export const updateOneItem = async (req, res, next) => {
 
         updates.updatedAt = new Date();
 
-        const result = await Item.collection.updateOne({ _id: objectId }, { $set: updates });
+        const result = await Item.updateOne(
+            { _id: objectId },
+            { $set: updates },
+            { runValidators: true }
+        );
 
         if (result.matchedCount === 0) {
             return res.status(404).json({ error: 'Not Found: Item with given ID does not exist' });
@@ -235,6 +213,9 @@ export const updateOneItem = async (req, res, next) => {
             modifiedCount: result.modifiedCount,
         });
     } catch (err) {
+        if (err.name === 'ValidationError' || err.name === 'CastError') {
+            return res.status(400).json({ error: err.message });
+        }
         next(err);
     }
 };
@@ -267,7 +248,11 @@ export const updateManyItems = async (req, res, next) => {
 
         safeUpdate.updatedAt = new Date();
 
-        const result = await Item.collection.updateMany(filter, { $set: safeUpdate });
+        const result = await Item.updateMany(
+            filter,
+            { $set: safeUpdate },
+            { runValidators: true }
+        );
 
         res.status(200).json({
             acknowledged: result.acknowledged,
@@ -275,6 +260,9 @@ export const updateManyItems = async (req, res, next) => {
             modifiedCount: result.modifiedCount,
         });
     } catch (err) {
+        if (err.name === 'ValidationError' || err.name === 'CastError') {
+            return res.status(400).json({ error: err.message });
+        }
         next(err);
     }
 };
@@ -294,10 +282,7 @@ export const replaceOneItem = async (req, res, next) => {
         const doc = new Item({ title, description, category });
         await doc.validate();
 
-        const existing = await Item.collection.findOne(
-            { _id: objectId },
-            { projection: { createdAt: 1 } }
-        );
+        const existing = await Item.findById(objectId, { createdAt: 1 }).lean();
 
         if (!existing) {
             return res.status(404).json({ error: 'Not Found: Item with given ID does not exist' });
@@ -312,7 +297,7 @@ export const replaceOneItem = async (req, res, next) => {
             updatedAt: now,
         };
 
-        const result = await Item.collection.replaceOne({ _id: objectId }, replacement);
+        const result = await Item.replaceOne({ _id: objectId }, replacement);
 
         res.status(200).json({
             acknowledged: result.acknowledged,
@@ -335,7 +320,7 @@ export const deleteOneItem = async (req, res, next) => {
             return res.status(400).json({ error: 'Bad Request: Invalid MongoDB ObjectId' });
         }
 
-        const result = await Item.collection.deleteOne({ _id: objectId });
+        const result = await Item.deleteOne({ _id: objectId });
 
         if (result.deletedCount === 0) {
             return res.status(404).json({ error: 'Not Found: Item with given ID does not exist' });
@@ -359,7 +344,7 @@ export const deleteManyItems = async (req, res, next) => {
             return res.status(400).json({ error });
         }
 
-        const result = await Item.collection.deleteMany(filter);
+        const result = await Item.deleteMany(filter);
 
         res.status(200).json({
             acknowledged: result.acknowledged,
@@ -399,10 +384,11 @@ export const streamItemsWithCursor = async (req, res, next) => {
 
         const projection = buildProjection(req.query);
 
-        cursor = Item.collection
-            .find(filter, { projection })
+        cursor = Item.find(filter)
+            .select(projection)
             .sort({ createdAt: -1 })
-            .batchSize(batchSize);
+            .lean()
+            .cursor({ batchSize })
 
         res.status(200);
         res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
@@ -511,7 +497,7 @@ export const getItemsStats = async (req, res, next) => {
             },
         ];
 
-        const [result] = await Item.collection.aggregate(pipeline).toArray();
+        const [result] = await Item.aggregate(pipeline);
 
         const overview = result?.overview?.[0] || {
             totalItems: 0,

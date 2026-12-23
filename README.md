@@ -1,28 +1,27 @@
-# Express MVC Web Server (PUG, EJS, Cookies, Sessions, Passport.js & MongoDB Atlas Cursors / Aggregation)
+# Express MVC Web Server (PUG, EJS, Cookies, Sessions, Passport.js & MongoDB Atlas / Mongoose ODM)
 
-Модульний вебсервер на базі **Node.js** та **Express.js** із підтримкою ES-модулів (`.mjs`), побудований за архітектурним патерном **MVC** (Models, Views, Controllers, Routes, Middlewares). Проєкт поєднує рендеринг HTML-сторінок шаблонізаторами **PUG** і **EJS**, роздачу статичних файлів (`favicon.ico`, CSS), збереження налаштувань теми оформлення користувача у **Cookies** (`cookie-parser`), сесійну автентифікацію через **Passport.js** (`passport-local` + `express-session`) із рольовим доступом, повний набір CRUD-операцій і проєкцій у **MongoDB Atlas**, а також **оптимізоване потокове читання через курсори з підтримкою backpressure** та **серверну аналітику через агрегаційні пайплайни**.
+Модульний вебсервер на базі **Node.js** та **Express.js** із підтримкою ES-модулів (`.mjs`), побудований за архітектурним патерном **MVC** (Models, Views, Controllers, Routes, Middlewares). Проєкт використовує **Mongoose ODM** (`^9.x`) для строгої типізації, валідації та індексації всіх колекцій у **MongoDB Atlas** (`items`, `users`, `articles`), поєднує рендеринг HTML-сторінок шаблонізаторами **PUG** і **EJS**, збереження теми оформлення у **Cookies** (`cookie-parser`), сесійну автентифікацію через **Passport.js** (`passport-local` + `express-session`) із рольовим доступом, повний набір CRUD-операцій і проєкцій, **потокове читання через курсори Mongoose із підтримкою backpressure** та **серверну аналітику через агрегаційні пайплайни**.
 
 ---
 
 ## Основні можливості
 
-- **Оптимізована робота з великими даними через курсори MongoDB з підтримкою backpressure (`GET /items/api/cursor`):**
-    - замість завантаження всієї колекції в оперативну пам'ять сервера за допомогою `.toArray()`, маршрут створює курсор `Item.collection.find(...).batchSize(batchSize)` та перебирає документи через асинхронний ітератор (`for await...of`);
-    - під час запису кожного NDJSON-рядка перевіряється повернене значення `res.write(chunk)`: якщо внутрішній буфер сокета переповнений (`false`), сервер призупиняє зчитування наступного батча з MongoDB і очікує подію `drain` (`await once(res, 'drain', { signal: abortController.signal })`), завдяки чому витрати оперативної пам'яті залишаються стабільними навіть при повільному клієнті;
-    - відстежується передчасний розрив з'єднання (`res.on('close')` із перевіркою `!res.writableEnded`): за допомогою `AbortController` миттєво скасовується очікування події `drain`, зупиняється ітерація і закривається курсор (`cursor.close()`), а при помилці БД після відправки заголовків потік коректно завершується через `res.end()`.
+- **Повноцінна інтеграція з Mongoose ODM (`Item`, `User`, `Article`):**
+  - усі колекції бази даних (`items`, `users`, `articles`) описані через документовані схеми Mongoose (`mongoose.Schema`) із правилами валідації (`required`, `trim`, `minlength`, `maxlength`, `enum`, `match`), автоматичними часовими мітками (`timestamps: true`) та оптимізованими B-tree індексами (`unique`, одиничні та складені індекси);
+  - уся взаємодія з MongoDB у контролерах та конфігурації Passport.js виконується виключно через моделі Mongoose (`Item.find()`, `Item.create()`, `Item.insertMany()`, `Item.findById()`, `Item.updateOne()`, `Item.updateMany()`, `Item.replaceOne()`, `Item.deleteOne()`, `Item.deleteMany()`, `User.findOne()`, `Article.findByIdAndUpdate()`, `Article.findByIdAndDelete()` тощо) замість прямих викликів нативного драйвера.
+- **Оптимізована робота з великими даними через курсори Mongoose із підтримкою backpressure (`GET /items/api/cursor`):**
+  - маршрут створює потоковий курсор `Item.find(filter).select(projection).sort({ createdAt: -1 }).lean().cursor({ batchSize })` та перебирає документи через асинхронний ітератор (`for await...of`) без завантаження всієї колекції в оперативну пам'ять;
+  - під час запису кожного NDJSON-рядка перевіряється повернене значення `res.write(chunk)`: якщо внутрішній буфер сокета переповнений (`false`), сервер призупиняє зчитування наступного батча з MongoDB і очікує подію `drain` (`await once(res, 'drain', { signal: abortController.signal })`);
+  - відстежується передчасний розрив з'єднання (`res.on('close')` із перевіркою `!res.writableEnded`): за допомогою `AbortController` миттєво скасовується очікування події `drain`, зупиняється ітерація і закривається курсор (`cursor.close()`), а при помилці БД після відправки заголовків потік коректно завершується через `res.end()`.
 - **Аналітика даних через агрегаційний запит (`GET /items/api/stats`):**
-    - використовує `Item.collection.aggregate(pipeline)` із паралельними гілками (`$facet`) для збору статистики на стороні сервера MongoDB Atlas без передачі всіх документів у Node.js;
-    - обчислює загальну кількість документів (`$sum`), кількість і список унікальних категорій (`$addToSet`, `$size`), середню та сумарну довжину заголовків і описів (`$avg`, `$strLenCP`, `$round`), часові межі створення записів (`$min`, `$max`) та розподіл показників за кожною категорією (`$group` + `$sort`), коректно обробляючи також порожню вибірку.
-- **Повний CRUD, проєкції та цілісність даних у MongoDB Atlas (`/items`):**
-    - підключення до хмарного кластера MongoDB Atlas (`src/config/db.mjs`) через змінну середовища `MONGODB_URI`;
-    - Mongoose-схема `Item` (`src/models/item.model.mjs`) із валідацією обов'язкових полів, очищенням пробілів (`trim`), автоматичними мітками часу (`timestamps: true`) та одноразовим початковим наповненням колекції (`seedInitialItems` із маркером у мета-колекції `app_metadata`, що не відновлює видалені дані після свідомого очищення колекції);
-    - операції `find` (з фільтрацією та проєкціями `?fields=...` / `?exclude=...`), `insertOne`, `insertMany`, `updateOne`, `updateMany` (зі строгою валідацією дозволених полів фільтра), `replaceOne` (зі збереженням початкової дати `createdAt`), `deleteOne` та `deleteMany`.
+  - використовує `Item.aggregate(pipeline)` із паралельними гілками (`$facet`) для збору статистики на стороні сервера MongoDB Atlas без передачі всіх документів у Node.js;
+  - обчислює загальну кількість документів (`$sum`), кількість і список унікальних категорій (`$addToSet`, `$size`), середню та сумарну довжину заголовків і описів (`$avg`, `$strLenCP`, `$round`), часові межі створення записів (`$min`, `$max`) та розподіл показників за кожною категорією (`$group` + `$sort`).
 - **Автентифікація через Passport.js, контроль ролей та захист від XSS:**
-    - локальна стратегія входу за `email` та `password` (`bcryptjs`), сесії у `httpOnly` cookies (`express-session`), захист маршрутів (`isAuthenticated`) та перевірка ролей (`admin`, `editor`, `user`);
-    - контрольоване призначення привілейованих ролей (`editor`, `admin`) під час реєстрації через секретний ключ `roleSecret` (`ROLE_SECRET`);
-    - усі текстові відповіді повертаються з явним заголовком `Content-Type: text/plain` або `application/json`, а формат `email` валідується без HTML-символів (`<`, `>`).
+  - локальна стратегія входу за `email` та `password` (`bcryptjs`) через модель `User`, сесії у `httpOnly` cookies (`express-session`), захист маршрутів (`isAuthenticated`) та перевірка ролей (`admin`, `editor`, `user`);
+  - контрольоване призначення привілейованих ролей (`editor`, `admin`) під час реєстрації через секретний ключ `roleSecret` (`ROLE_SECRET`), а захист від конкурентної реєстрації однакових email гарантується унікальним індексом `email_1` (код помилки `11000`);
+  - усі текстові відповіді повертаються з явним заголовком `Content-Type: text/plain` або `application/json`, а формат `email` валідується без HTML-символів (`<`, `>`).
 - **Мульти-шаблонізація (PUG + EJS):**
-    - серверний рендеринг `/items` і `/users` через **PUG**, а `/articles` — через **EJS** (облікові записи користувачів і статті зберігаються в оперативній пам'яті `Map`, тоді як колекція `items` зберігається постійно в **MongoDB Atlas**).
+  - серверний рендеринг `/items` і `/users` через **PUG**, а `/articles` — через **EJS** із отриманням актуальних даних із MongoDB Atlas через моделі Mongoose.
 
 ---
 
@@ -48,11 +47,11 @@ express-site/
 ├── src/
 │   ├── config/
 │   │   ├── db.mjs                     # Підключення до MongoDB Atlas через Mongoose
-│   │   └── passport.mjs               # Конфігурація Passport LocalStrategy (email/password) та сесій
-│   ├── models/                        # M — Шар даних
-│   │   ├── item.model.mjs             # Mongoose-модель Item та одноразова ініціалізація у MongoDB Atlas
-│   │   ├── user.model.mjs             # In-memory сховище користувачів та облікових записів
-│   │   └── article.model.mjs          # In-memory сховище статей
+│   │   └── passport.mjs               # Конфігурація Passport LocalStrategy через модель User
+│   ├── models/                        # M — Шар даних (Mongoose ODM схеми та моделі)
+│   │   ├── item.model.mjs             # Mongoose-модель Item (валідація, індекси, seedInitialItems)
+│   │   ├── user.model.mjs             # Mongoose-модель User (унікальний email, ролі, валідація)
+│   │   └── article.model.mjs          # Mongoose-модель Article (валідація, індекс title, seedInitialArticles)
 │   ├── views/                         # V — Шар представлень (HTML-шаблони)
 │   │   ├── items/
 │   │   │   └── index.pug              # Відображення даних і проєкцій із MongoDB Atlas (/items)
@@ -62,13 +61,13 @@ express-site/
 │   │   └── articles/
 │   │       ├── index.ejs              # Список статей (/articles)
 │   │       └── show.ejs               # Деталі статті (/articles/:articleId)
-│   ├── controllers/                   # C — Бізнес-логіка запитів та операцій БД
+│   ├── controllers/                   # C — Бізнес-логіка запитів та операцій Mongoose
 │   │   ├── root.controller.mjs        # Обробник кореневого маршруту
 │   │   ├── item.controller.mjs        # CRUD, проєкції, курсор (NDJSON + backpressure) та агрегація
 │   │   ├── auth.controller.mjs        # Реєстрація (з перевіркою roleSecret), вхід, вихід, профіль
 │   │   ├── theme.controller.mjs       # Збереження теми оформлення у cookies
-│   │   ├── user.controller.mjs        # Рендеринг PUG та CRUD для /users
-│   │   └── article.controller.mjs     # Рендеринг EJS та CRUD для /articles
+│   │   ├── user.controller.mjs        # Рендеринг PUG та CRUD для /users через модель User
+│   │   └── article.controller.mjs     # Рендеринг EJS та CRUD для /articles через модель Article
 │   ├── middlewares/                   # Проміжні обробники (Middleware)
 │   │   ├── logger.middleware.mjs      # Логування вхідних запитів
 │   │   ├── auth.middleware.mjs        # Перевірка сесії Passport (req.isAuthenticated())
@@ -90,6 +89,45 @@ express-site/
 ├── docker-compose.yml                 # Сервіси app та mongo
 ├── package.json
 └── README.md
+
+```
+
+---
+
+## Архітектура даних та схеми моделей Mongoose ODM
+
+Після рефакторингу вся робота з базою даних переведена на **Mongoose ODM** із чітким описом типів даних, правил валідації та індексів для кожної колекції.
+
+### 1. Модель `Item` (`src/models/item.model.mjs`, колекція `items`)
+
+| Поле | Тип даних | Валідація та обмеження | Індексація |
+| --- | --- | --- | --- |
+| `_id` | `ObjectId` | Автоматичний первинний ключ MongoDB | Первинний унікальний індекс |
+| `title` | `String` | `required: true`, `trim: true`, `minlength: 2`, `maxlength: 150` | — |
+| `description` | `String` | `required: true`, `trim: true`, `maxlength: 2000` | — |
+| `category` | `String` | `required: true`, `trim: true`, `minlength: 2`, `maxlength: 60` | Одиничний (`category: 1`) та складений (`{ category: 1, createdAt: -1 }`) |
+| `createdAt` | `Date` | Автоматично створюється опцією `timestamps: true` | Входить у складений індекс `{ category: 1, createdAt: -1 }` |
+| `updatedAt` | `Date` | Автоматично оновлюється опцією `timestamps: true` | — |
+
+### 2. Модель `User` (`src/models/user.model.mjs`, колекція `users`)
+
+| Поле | Тип даних | Валідація та обмеження | Індексація |
+| --- | --- | --- | --- |
+| `_id` | `ObjectId` | Автоматичний первинний ключ MongoDB | Первинний унікальний індекс |
+| `email` | `String` | `required: true`, `trim: true`, `lowercase: true`, `match: /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/` | Унікальний індекс (`unique: true`) |
+| `passwordHash` | `String` | `required: true` (хеш пароля `bcryptjs`) | — |
+| `role` | `String` | `enum: ['user', 'editor', 'admin']`, `default: 'user'` | Одиничний індекс (`role: 1`) |
+| `createdAt` / `updatedAt` | `Date` | Автоматичні часові мітки (`timestamps: true`) | — |
+
+### 3. Модель `Article` (`src/models/article.model.mjs`, колекція `articles`)
+
+| Поле | Тип даних | Валідація та обмеження | Індексація |
+| --- | --- | --- | --- |
+| `_id` | `ObjectId` | Автоматичний первинний ключ MongoDB | Первинний унікальний індекс |
+| `title` | `String` | `required: true`, `trim: true`, `minlength: 3`, `maxlength: 200` | Одиничний індекс (`title: 1`) |
+| `createdAt` / `updatedAt` | `Date` | Автоматичні часові мітки (`timestamps: true`) | — |
+
+---
 
 ## Встановлення та запуск
 
@@ -179,25 +217,26 @@ docker compose down
 
 ## Оптимізація роботи з великими даними: Курсори та Агрегація
 
-### 1. Потокове читання через курсор із механізмом Backpressure (`GET /items/api/cursor`)
+### 1. Потокове читання через курсор Mongoose із механізмом Backpressure (`GET /items/api/cursor`)
 
 **Де реалізовано:** `src/routes/item.routes.mjs` → `streamItemsWithCursor` у `src/controllers/item.controller.mjs`.
 
 **Технічна логіка та переваги:**
 
-Замість класичного `.find().toArray()`, який накопичує всі документи колекції в єдиному масиві в оперативній пам'яті Node.js (що створює ризик Out Of Memory на великих колекціях та збільшує затримку до першого байта відповіді), метод створює курсор MongoDB:
+Замість завантаження всіх документів колекції в єдиний масив у пам'яті Node.js, метод створює потоковий курсор Mongoose `QueryCursor`:
 
 ```javascript
-cursor = Item.collection
-  .find(filter, { projection })
+cursor = Item.find(filter)
+  .select(projection)
   .sort({ createdAt: -1 })
-  .batchSize(batchSize);
+  .lean()
+  .cursor({ batchSize });
 
 ```
 
-* Перебір документів виконується через асинхронний ітератор `for await (const doc of cursor)`. Драйвер MongoDB підвантажує документи порціями по `batchSize` записів (за замовчуванням `100`, налаштовується через query-параметр `?batchSize=1..1000`), а сервер одразу відправляє кожен документ у потік відповіді у форматі NDJSON (`Content-Type: application/x-ndjson`, `Transfer-Encoding: chunked`).
-* **Керування backpressure:** під час запису кожного чанка перевіряється результат `const canContinue = res.write(chunk)`. Якщо клієнт повільно зчитує дані і буфер HTTP-відповіді переповнений (`canContinue === false`), ітерація призупиняється через `await once(res, 'drain', { signal: abortController.signal })` до звільнення буфера сокета. Це запобігає неконтрольованому зростанню пам'яті Node.js.
-* **Надійне закриття ресурсів та скасування очікування:** обробник `res.on('close')` із перевіркою `!res.writableEnded` викликає `abortController.abort()` і закриває курсор (`cursor.close()`). Якщо клієнт розриває з'єднання під час очікування події `drain`, проміс миттєво переривається, запобігаючи зависанню обробника, а блок `finally` гарантовано звільняє ресурси БД. Якщо помилка БД виникає після відправки заголовків, потік коректно завершується через `res.end()`.
+* Перебір документів виконується через асинхронний ітератор `for await (const doc of cursor)`. Mongoose підвантажує документи порціями по `batchSize` записів (за замовчуванням `100`, налаштовується через query-параметр `?batchSize=1..1000`), а сервер одразу відправляє кожен документ у потік відповіді у форматі NDJSON (`Content-Type: application/x-ndjson`, `Transfer-Encoding: chunked`).
+* **Керування backpressure:** під час запису кожного чанка перевіряється результат `const canContinue = res.write(chunk)`. Якщо клієнт повільно зчитує дані і буфер HTTP-відповіді переповнений (`canContinue === false`), ітерація призупиняється через `await once(res, 'drain', { signal: abortController.signal })` до звільнення буфера сокета.
+* **Надійне закриття ресурсів та скасування очікування:** обробник `res.on('close')` із перевіркою `!res.writableEnded` викликає `abortController.abort()` і закриває курсор (`cursor.close()`). Якщо клієнт розриває з'єднання під час очікування події `drain`, проміс миттєво переривається, запобігаючи зависанню обробника, а блок `finally` гарантовано звільняє ресурси БД.
 
 ### 2. Статистична аналітика через агрегаційний пайплайн (`GET /items/api/stats`)
 
@@ -205,7 +244,7 @@ cursor = Item.collection
 
 **Технічна логіка та переваги:**
 
-Замість вичитування всіх документів на бекенд і підрахунку метрик циклами JavaScript, обчислення виконуються безпосередньо рушієм агрегації MongoDB Atlas через `Item.collection.aggregate(pipeline)`:
+Обчислення виконуються безпосередньо рушієм агрегації MongoDB Atlas через `Item.aggregate(pipeline)`:
 
 * `$match` (опціонально): фільтрує документи за категорією (`?category=...`) ще до початку групування.
 * `$facet`: паралельно формує два зрізи статистики за один прохід по колекції:
@@ -216,31 +255,42 @@ cursor = Item.collection
 
 ---
 
-## Повний перелік маршрутів MongoDB Atlas (`/items`)
+## Повний перелік маршрутів MongoDB Atlas через Mongoose (`/items`)
 
-| Операція | HTTP-метод та маршрут | Метод MongoDB | Де реалізовано (`item.controller.mjs`) | Коди відповідей |
+| Операція | HTTP-метод та маршрут | Метод Mongoose ODM | Де реалізовано (`item.controller.mjs`) | Коди відповідей |
 | --- | --- | --- | --- | --- |
-| Читання (HTML) | `GET /items` | `Item.collection.find(filter, { projection })` | `getItems` | 200 OK, 500 |
-| Читання + Проєкція (JSON) | `GET /items/api` | `Item.collection.find(filter, { projection })` | `findItems` | 200 OK, 500 |
-| Потоковий курсор (NDJSON) | `GET /items/api/cursor` | `Item.collection.find(...).batchSize(n)` + `for await` | `streamItemsWithCursor` | 200 OK, 500 |
-| Статистика (Агрегація) | `GET /items/api/stats` | `Item.collection.aggregate([...])` | `getItemsStats` | 200 OK, 500 |
-| Створення одного | `POST /items/api/one` | `Item.collection.insertOne(payload)` | `insertOneItem` | 201 Created, 400 |
-| Створення багатьох | `POST /items/api/many` | `Item.collection.insertMany(validatedDocs)` | `insertManyItems` | 201 Created, 400 |
-| Оновлення одного | `PATCH /items/api/one/:id` | `Item.collection.updateOne({ _id }, { $set })` | `updateOneItem` | 200 OK, 400, 404 |
-| Оновлення багатьох | `PATCH /items/api/many` | `Item.collection.updateMany(filter, { $set })` | `updateManyItems` | 200 OK, 400 |
-| Заміна одного | `PUT /items/api/one/:id` | `Item.collection.replaceOne({ _id }, replacement)` | `replaceOneItem` | 200 OK, 400, 404 |
-| Видалення одного | `DELETE /items/api/one/:id` | `Item.collection.deleteOne({ _id })` | `deleteOneItem` | 200 OK, 400, 404 |
-| Видалення багатьох | `DELETE /items/api/many` | `Item.collection.deleteMany(filter)` | `deleteManyItems` | 200 OK, 400 |
+| Читання (HTML) | `GET /items` | `Item.find(filter).select(projection).sort(...).lean()` | `getItems` | 200 OK, 500 |
+| Читання + Проєкція (JSON) | `GET /items/api` | `Item.find(filter).select(projection).sort(...).lean()` | `findItems` | 200 OK, 500 |
+| Потоковий курсор (NDJSON) | `GET /items/api/cursor` | `Item.find(filter).select(projection).lean().cursor({ batchSize })` | `streamItemsWithCursor` | 200 OK, 500 |
+| Статистика (Агрегація) | `GET /items/api/stats` | `Item.aggregate(pipeline)` | `getItemsStats` | 200 OK, 500 |
+| Створення одного | `POST /items/api/one` | `Item.create({ title, description, category })` | `insertOneItem` | 201 Created, 400 |
+| Створення багатьох | `POST /items/api/many` | `Item.insertMany(rawItems)` | `insertManyItems` | 201 Created, 400 |
+| Оновлення одного | `PATCH /items/api/one/:id` | `Item.updateOne({ _id }, { $set }, { runValidators: true })` | `updateOneItem` | 200 OK, 400, 404 |
+| Оновлення багатьох | `PATCH /items/api/many` | `Item.updateMany(filter, { $set }, { runValidators: true })` | `updateManyItems` | 200 OK, 400 |
+| Заміна одного | `PUT /items/api/one/:id` | `Item.findById()` + `Item.replaceOne({ _id }, replacement)` | `replaceOneItem` | 200 OK, 400, 404 |
+| Видалення одного | `DELETE /items/api/one/:id` | `Item.deleteOne({ _id })` | `deleteOneItem` | 200 OK, 400, 404 |
+| Видалення багатьох | `DELETE /items/api/many` | `Item.deleteMany(filter)` | `deleteManyItems` | 200 OK, 400 |
 
 ---
 
 ## Інструкції з тестування та приклади запитів
 
-### 1. Тестування потокового курсора (`GET /items/api/cursor`)
+### 1. Тестування відображення даних та валідації схем Mongoose
 
-Запит зчитує документи порціями по 2 записи (`batchSize=2`), застосовує проєкцію (`fields=title,category`) та повертає потік NDJSON (кожен документ — окремий JSON-рядок).
+```bash
+# Відкрити HTML-сторінку з даними із MongoDB Atlas (рендеринг PUG через модель Item)
+curl -i "http://localhost:3000/items"
 
-**Запит:**
+# Перевірка валідації Mongoose (поверне 400 Bad Request, бо title коротший за 2 символи)
+curl -i -X POST http://localhost:3000/items/api/one \
+  -H "Content-Type: application/json" \
+  -d '{"title": "A", "description": "Test", "category": "Backend"}'
+
+```
+
+### 2. Тестування потокового курсора (`GET /items/api/cursor`)
+
+Запит зчитує документи порціями по 2 записи (`batchSize=2`), застосовує проєкцію (`fields=title,category`) та повертає потік NDJSON:
 
 ```bash
 curl -i "http://localhost:3000/items/api/cursor?fields=title,category&batchSize=2"
@@ -256,16 +306,14 @@ X-Cursor-Batch-Size: 2
 Transfer-Encoding: chunked
 
 {"title":"Passport.js Authentication","category":"Security"}
+{"title":"MongoDB Atlas & Mongoose ODM","category":"Database"}
 {"title":"Node.js & Express MVC","category":"Backend"}
-{"title":"MongoDB Atlas Cloud","category":"Database"}
 
 ```
 
-### 2. Тестування агрегаційного запиту (`GET /items/api/stats`)
+### 3. Тестування агрегаційного запиту (`GET /items/api/stats`)
 
 #### Варіант А: Загальна статистика по всій колекції `items`
-
-**Запит:**
 
 ```bash
 curl -i "http://localhost:3000/items/api/stats"
@@ -281,15 +329,15 @@ curl -i "http://localhost:3000/items/api/stats"
     "totalItems": 3,
     "uniqueCategoriesCount": 3,
     "uniqueCategories": ["Security", "Backend", "Database"],
-    "avgTitleLength": 22,
-    "avgDescriptionLength": 79.67,
-    "totalDescriptionChars": 239,
+    "avgTitleLength": 25,
+    "avgDescriptionLength": 83.67,
+    "totalDescriptionChars": 251,
     "oldestCreatedAt": "2026-12-16T11:50:11.589Z",
     "newestCreatedAt": "2026-12-16T11:50:11.589Z"
   },
   "byCategory": [
     { "category": "Backend", "count": 1, "avgTitleLength": 21, "avgDescriptionLength": 89 },
-    { "category": "Database", "count": 1, "avgTitleLength": 19, "avgDescriptionLength": 76 },
+    { "category": "Database", "count": 1, "avgTitleLength": 28, "avgDescriptionLength": 88 },
     { "category": "Security", "count": 1, "avgTitleLength": 26, "avgDescriptionLength": 74 }
   ]
 }
@@ -298,43 +346,14 @@ curl -i "http://localhost:3000/items/api/stats"
 
 #### Варіант Б: Статистика з етапом `$match` за конкретною категорією
 
-**Запит:**
-
 ```bash
 curl -i "http://localhost:3000/items/api/stats?category=Backend"
 
 ```
 
-**Очікувана відповідь (200 OK):**
+### 4. Тестування привілейованих ролей (`editor` / `admin`) та захищених маршрутів (`/articles`)
 
-```json
-{
-  "filter": { "category": "Backend" },
-  "overview": {
-    "totalItems": 1,
-    "totalDescriptionChars": 89,
-    "oldestCreatedAt": "2026-12-16T11:50:11.589Z",
-    "newestCreatedAt": "2026-12-16T11:50:11.589Z",
-    "uniqueCategoriesCount": 1,
-    "uniqueCategories": ["Backend"],
-    "avgTitleLength": 21,
-    "avgDescriptionLength": 89
-  },
-  "byCategory": [
-    {
-      "count": 1,
-      "category": "Backend",
-      "avgTitleLength": 21,
-      "avgDescriptionLength": 89
-    }
-  ]
-}
-
-```
-
-### 3. Тестування привілейованих ролей (`editor` / `admin`) та захищених маршрутів (`/articles`)
-
-За замовчуванням `POST /auth/register` створює користувача з роллю `user`. Для створення облікового запису з роллю `editor` або `admin` необхідно передати валідний `roleSecret` (значення змінної `ROLE_SECRET` із `.env` або `docker-compose.yml`):
+За замовчуванням `POST /auth/register` створює користувача в колекції `users` з роллю `user`. Для створення облікового запису з роллю `editor` або `admin` необхідно передати валідний `roleSecret` (значення змінної `ROLE_SECRET` із `.env` або `docker-compose.yml`):
 
 ```bash
 # 1. Реєстрація редактора (editor) із збереженням сесійної cookie у cookies.txt
@@ -342,35 +361,35 @@ curl -i -c cookies.txt -X POST http://localhost:3000/auth/register \
   -H "Content-Type: application/json" \
   -d '{"email": "editor@example.com", "password": "Password123!", "role": "editor", "roleSecret": "docker_dev_role_secret_key"}'
 
-# 2. Створення нової статті від імені авторизованого редактора (API-контракт очікує поле title)
+# 2. Створення нової статті у колекції articles через Mongoose від імені редактора
 curl -i -b cookies.txt -X POST http://localhost:3000/articles \
   -H "Content-Type: application/json" \
-  -d '{"title": "MongoDB Cursors in Node.js"}'
+  -d '{"title": "Refactoring to Mongoose ODM in Node.js"}'
 
 ```
 
-### 4. Тестування CRUD та проєкцій (`/items/api`)
+### 5. Тестування CRUD та проєкцій (`/items/api`)
 
 ```bash
 # Читання з проєкцією (виключення полів)
 curl -i "http://localhost:3000/items/api?exclude=_id,description"
 
-# Створення одного документа (insertOne)
+# Створення одного документа (Item.create)
 curl -i -X POST http://localhost:3000/items/api/one \
   -H "Content-Type: application/json" \
   -d '{"title": "Docker Compose", "description": "Оркестрація контейнерів", "category": "DevOps"}'
 
-# Повна заміна документа (replaceOne — зберігає початкове createdAt)
+# Повна заміна документа (Item.replaceOne — зберігає початкове createdAt)
 curl -i -X PUT http://localhost:3000/items/api/one/<OBJECT_ID> \
   -H "Content-Type: application/json" \
   -d '{"title": "Kubernetes", "description": "Оркестрація кластерів", "category": "Infrastructure"}'
 
-# Масове оновлення за валідованим фільтром (updateMany)
+# Масове оновлення за валідованим фільтром (Item.updateMany)
 curl -i -X PATCH http://localhost:3000/items/api/many \
   -H "Content-Type: application/json" \
   -d '{"filter": {"category": "DevOps"}, "update": {"category": "Infrastructure"}}'
 
-# Масове видалення за валідованим фільтром (deleteMany)
+# Масове видалення за валідованим фільтром (Item.deleteMany)
 curl -i -X DELETE http://localhost:3000/items/api/many \
   -H "Content-Type: application/json" \
   -d '{"filter": {"category": "Infrastructure"}}'

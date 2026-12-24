@@ -9,6 +9,7 @@ import { fileURLToPath } from 'url'
 import passport from './config/passport.mjs'
 import { connectDB } from './config/db.mjs'
 import { seedInitialItems } from './models/item.model.mjs'
+import { seedInitialArticles } from './models/article.model.mjs'
 import router from './routes/index.mjs'
 import { notFoundHandler, errorHandler } from './middlewares/error.middleware.mjs'
 
@@ -69,6 +70,7 @@ app.use(errorHandler)
 
 await connectDB()
 await seedInitialItems()
+await seedInitialArticles()
 
 const server = app.listen(PORT, () => {
     console.log(`Listening on port ${PORT}`)

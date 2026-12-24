@@ -1,7 +1,6 @@
-import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import passport from '../config/passport.mjs';
-import { authUsers } from '../models/user.model.mjs';
+import { User } from '../models/user.model.mjs';
 
 const EMAIL_REGEX = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 const ALLOWED_ROLES = new Set(['user', 'editor', 'admin']);
@@ -30,28 +29,38 @@ export const register = async (req, res, next) => {
             assignedRole = role;
         }
 
-        if (authUsers.has(normalizedEmail)) {
+        const existingUser = await User.findOne({ email: normalizedEmail }).lean();
+        if (existingUser) {
             return res.status(409).type('text/plain').send('Conflict: User with this email already exists');
         }
 
         const passwordHash = await bcrypt.hash(password, 10);
 
-        // Повторна перевірка після асинхронного хешування для захисту від race condition
-        if (authUsers.has(normalizedEmail)) {
-            return res.status(409).type('text/plain').send('Conflict: User with this email already exists');
+        let createUser
+        try {
+            createUser = await User.create({
+                email: normalizedEmail,
+                passwordHash,
+                role: assignedRole,
+            })
+        } catch (createError) {
+            if (createError.code === 11000) {
+                return res.status(409).type('text/plain').send('Conflict: User with this email already exists');
+            }
+            if (createError.name === 'ValidationError') {
+                return res.status(400).type('text/plain').send(`Bad Request: ${createError.message}`);
+            }
+            throw createError;
         }
 
-        const newUser = {
-            id: crypto.randomUUID(),
-            email: normalizedEmail,
-            passwordHash,
-            role: assignedRole,
+        const sessionUser = {
+            id: String(createUser._id),
+            email: createUser.email,
+            role: createUser.role,
         };
 
-        authUsers.set(normalizedEmail, newUser);
-
         // Ініціалізуємо сесію Passport одразу після реєстрації
-        req.login(newUser, (err) => {
+        req.login(sessionUser, (err) => {
             if (err) {
                 return next(err);
             }

@@ -1,7 +1,7 @@
 import passport from 'passport'
 import { Strategy as LocalStrategy } from 'passport-local'
 import bcrypt from 'bcryptjs'
-import { authUsers } from '../models/user.model.mjs'
+import { User } from '../models/user.model.mjs'
 
 passport.use(
     new LocalStrategy({
@@ -15,7 +15,7 @@ passport.use(
             }
 
             const normalizedEmail = email.trim().toLowerCase()
-            const user = authUsers.get(normalizedEmail)
+            const user = await User.findOne({ email: normalizedEmail })
 
             if (!user) {
                 return done(null, false, { message: 'Invalid email or password' })
@@ -26,7 +26,11 @@ passport.use(
                 return done(null, false, { message: 'Invalid email or password' })
             }
 
-            return done(null, user)
+            return done(null, {
+                id: String(user._id),
+                email: user.email,
+                role: user.role,
+            })
         } catch (err) {
             return done(err)
         }
@@ -34,17 +38,25 @@ passport.use(
 )
 
 passport.serializeUser((user, done) => {
-    done(null, user.email)
+    done(null, user.id)
 })
 
-passport.deserializeUser((email, done) => {
-    const user = authUsers.get(email)
-    if (!user) {
-        return done(null, false)
-    }
+passport.deserializeUser(async (id, done) => {
+    try {
+        const user = await User.findById(id).lean()
+        if (!user) {
+            return done(null, false)
+        }
 
-    const { passwordHash,  ...safeUser } = user
-    done(null, safeUser)
+        return done(null, {
+            id: String(user._id),
+            email: user.email,
+            role: user.role,
+        })
+
+    } catch (err) {
+        return done(err)
+    }
 })
 
 export default passport
